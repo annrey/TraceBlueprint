@@ -100,6 +100,7 @@ mod path_query;
 mod export_walkthrough;
 mod project_index;
 mod scan;
+mod session_decisions;
 
 const USAGE: &str = "Usage:
   preview-provenance validate <bundle.json> [--source-root <dir>] [--source-revision <rev>]
@@ -110,6 +111,7 @@ const USAGE: &str = "Usage:
   preview-provenance impact <bundle.json> <snapshot-id> <object-id>
   preview-provenance path <bundle.json> <snapshot-id> <from-id> <to-id> [--max-hops 1..8]
   preview-provenance review <bundle.json> <finding.json> [--reproduction <finding.json>]
+  preview-provenance session-decisions codex <selected-session.jsonl> [--include-excerpts]
   preview-provenance import codex <run.jsonl>
   preview-provenance import opencode export <session.json>
   preview-provenance import opencode run <run.jsonl>
@@ -2678,6 +2680,11 @@ fn run_batch_command(args: &[std::ffi::OsString]) -> Result<CliSuccess, CliError
         "check-mapping-proof" => Ok(cli_success("check-mapping-proof", check_mapping_proof_command(args)?, None)),
         "record-candidate-decision" => Ok(cli_success("record-candidate-decision", record_candidate_decision_command(args)?, None)),
         "confirm" => Ok(cli_success("confirm", confirm_command(args)?, None)),
+        "session-decisions" if (args.len() == 3 || args.len() == 4) && args[1].to_str() == Some("codex") => {
+            let excerpts = args.len() == 4 && args[3].to_str() == Some("--include-excerpts");
+            if args.len() == 4 && !excerpts { return Err(usage_error()); }
+            Ok(cli_success("session-decisions", session_decisions::run(Path::new(&args[2]), excerpts)?, None))
+        }
         "import" => {
             let report = adapters::run(&args[1..]).map_err(import_cli_error)?;
             Ok(cli_success("import", serde_json::to_value(report)?, None))
@@ -2764,7 +2771,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Some((path.clone(), "read-only", Some(path)))
         }
         (Some(command), _) if command.starts_with('-') => None,
-        (Some("validate" | "migrate" | "inspect" | "export-walkthrough" | "index" | "impact" | "path" | "review" | "import" | "scan" | "cache-candidate-model" | "map-candidates" | "check-mapping-proof" | "record-candidate-decision" | "confirm"), _) => None,
+        (Some("validate" | "migrate" | "inspect" | "export-walkthrough" | "index" | "impact" | "path" | "review" | "import" | "session-decisions" | "scan" | "cache-candidate-model" | "map-candidates" | "check-mapping-proof" | "record-candidate-decision" | "confirm"), _) => None,
         (Some(_), [_]) => args.first().map(|path| {
             let path = PathBuf::from(path);
             (path.clone(), "read-only", Some(path))

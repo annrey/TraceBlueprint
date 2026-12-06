@@ -1,0 +1,16 @@
+{
+  "name": "traceblueprint",
+  "version": "0.1.0",
+  "description": "Review local product evidence and decision-to-action traces from selected sessions.",
+  "repository": "https://github.com/annrey/TraceBlueprint",
+  "license": "MIT",
+  "skills": "./skills/",
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "TraceBlueprint",
+    "shortDescription": "Trace selected session decisions, actions, and evidence locally",
+    "category": "Developer Tools",
+    "capabilities": ["Read", "Interactive"],
+    "websiteURL": "https://github.com/annrey/TraceBlueprint"
+  }
+}

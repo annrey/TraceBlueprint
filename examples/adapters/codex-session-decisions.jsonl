@@ -1,0 +1,10 @@
+{"type":"session_meta","payload":{"id":"synthetic-session"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"synthetic-turn-1"}}
+{"type":"event_msg","payload":{"type":"user_message","message":"Change the submit label"}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Change the submit label"}]}}
+{"type":"event_msg","payload":{"type":"exec_command_end","call_id":"a","exit_code":1,"aggregated_output":"SYNTHETIC-PRIVATE-OUTPUT"}}
+{"type":"event_msg","payload":{"type":"patch_apply_end","call_id":"b","status":"completed","changes":{"SYNTHETIC-PRIVATE-FILE":{"type":"update"}}}}
+{"type":"event_msg","payload":{"type":"exec_command_end","call_id":"c","exit_code":0}}
+{"type":"event_msg","payload":{"type":"task_complete","turn_id":"synthetic-turn-1"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"synthetic-turn-2"}}
+{"type":"event_msg","payload":{"type":"exec_command_end","call_id":"d","exit_code":0}}
