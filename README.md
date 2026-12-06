@@ -38,6 +38,39 @@ cargo run --locked
 
 Open the address printed in the terminal. The Rust server listens on loopback and serves the built frontend and `GET /api/bundle`. For the bundled demo without Rust, use `npm --prefix web run dev`. Notes then stay in the browser only. With the Rust server they also stay in `~/.preview-traceability/board.json`.
 
+## Codex decision trace · One repository, multiple adapters
+
+Trace a **user-selected Codex session** into the existing 3D/2D review board:
+session → candidate user decisions → recorded actions → observed result markers.
+A candidate or temporal association is not a confirmed approval or proof of
+causation. Partial or absent evidence stays visible as unknown. The importer
+does not discover other sessions, replay commands, upload private logs or
+collect hidden reasoning.
+
+```sh
+# Choose a private, new output path outside the repository.
+umask 077
+set -C
+cargo run --locked -- --output-format legacy session-decisions codex examples/adapters/codex-session-decisions.jsonl > /path/to/new-private-session.bundle.json
+set +C
+cargo run --locked -- validate /path/to/new-private-session.bundle.json
+cargo run --locked -- serve /path/to/new-private-session.bundle.json
+```
+
+Replace the synthetic fixture path with your explicitly selected local JSONL.
+The default omits user-message text. Optional `--include-excerpts` can
+contain private content even after redaction; use only for explicit private review.
+
+The shared `skills/`, root `plugin.json`, Codex compatibility manifest
+and repo-local marketplace are part of this repository. The Codex integration
+is a skills-only local package candidate, not a public marketplace listing.
+Use a clean source checkout for installation, separate from build artifacts;
+see the installation notes.
+OpenCode, Claude Code and Devin retain their existing selected-file import
+reports; Hermes host integration remains future work. For installation,
+privacy boundaries, direct CLI use and the support matrix see
+[Codex integration](docs/codex-integration.md).
+
 ## Build a local portable package
 
 ```sh

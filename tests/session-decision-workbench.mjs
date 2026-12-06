@@ -1,0 +1,55 @@
+// End-to-end CLI -> canonical bundle -> existing workbench's Inspector.
+// Run after cargo build --locked. All inputs are synthetic.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { compatibleBundleSchemaVersion } from '../web/src/bundle-schema.ts';
+import { detailView, detailMarkup, linksMarkup } from '../web/src/inspector.ts';
+const binary = 'target/debug/preview-provenance';
+const fixture = 'examples/adapters/codex-session-decisions.jsonl';
+const args = ['session-decisions', 'codex', fixture];
+const run = (...a) => JSON.parse(execFileSync(binary, a, { encoding: 'utf8' }));
+const envelope = run(...args);
+assert.equal(envelope.status, 'success');
+assert.equal(envelope.command, 'session-decisions');
+const bundle = run('--output-format', 'legacy', ...args);
+assert.deepEqual(envelope.result, bundle);
+assert.deepEqual(run('--output-format', 'legacy', ...args), bundle);
+assert(compatibleBundleSchemaVersion(bundle.schemaVersion));
+assert.doesNotMatch(JSON.stringify(bundle), /Change the submit label|SYNTHETIC-PRIVATE-/);
+const version = bundle.versions[0];
+const decisions = version.nodes.filter(n => n.kind === 'decision');
+assert.equal(decisions.length, 1, 'mirrored request only once');
+const decision = decisions[0];
+const view = detailView(version, decision.id);
+assert.equal(view.missing, true, 'candidate relationships do not verify causation');
+assert(view.possibleFollowups.length > 0);
+assert(!view.possibleFollowups.some(n => /turn 2/.test(n.label)), 'no cross-turn guess');
+const html = detailMarkup(view, n => `<button>${n.label}</button>`, () => false);
+assert.match(html, /Possible follow-up records · not proof/);
+assert.match(linksMarkup(view), /not proof/);
+const failed = version.nodes.find(n => n.kind === 'evidence' && /failed/.test(n.label));
+assert(failed, 'explicit failed outcome retained');
+const failureAction = version.edges.find(e => e.to === failed.id && e.type === 'supportedBy');
+assert(failureAction && !failureAction.inferred);
+assert(detailView(version, failureAction.from).recordContext.some(n => n.id === failed.id));
+assert(version.nodes.some(n => n.kind === 'session' && /partial/i.test(n.label)));
+const local = mkdtempSync(join(tmpdir(), 'trace-session-contract-'));
+try {
+  const file = join(local, 'session.bundle.json');
+  writeFileSync(file, JSON.stringify(bundle), { mode: 0o600 });
+  assert.equal(run('validate', file).result.status, 'valid');
+} finally { rmSync(local, { recursive: true, force: true }); }
+const codex = JSON.parse(readFileSync('.codex-plugin/plugin.json', 'utf8'));
+const portable = JSON.parse(readFileSync('plugin.json', 'utf8'));
+const market = JSON.parse(readFileSync('.agents/plugins/marketplace.json', 'utf8'));
+assert.equal(codex.name, portable.name);
+assert.equal(codex.requires_local_executor, true);
+assert.equal(portable.extensions['com.openai'].requires_local_executor, true);
+assert(market.plugins.some(p => p.name === codex.name && p.source.source === 'local'));
+assert.equal(codex.mcpServers, undefined);
+assert.equal(codex.hooks, undefined);
+assert(readFileSync('skills/session-decision-trace/SKILL.md', 'utf8').includes('session-decisions codex'));
+console.log('session-decision CLI, workbench evidence roles, and static plugin metadata: PASS');

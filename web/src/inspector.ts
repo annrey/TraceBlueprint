@@ -2,7 +2,7 @@
 // object's detail card and its incoming/outgoing link lists. main.ts owns
 // the DOM writes and event wiring.
 
-import { candidates, edgeStateLabel, isRecord, isUnconfirmedEdge, nodeCaption, nodeColor, sourceLabel, trace, type Edge, type Node, type Version } from './graph.ts';
+import { candidates, edgeGroup, edgeStateLabel, isRecord, isUnconfirmedEdge, nodeCaption, nodeColor, sourceLabel, trace, type Edge, type Node, type Version } from './graph.ts';
 import { explicitNodeLinks } from './canvas.ts';
 
 export const esc = (s: unknown = '') => (typeof s === 'string' ? s : '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -42,6 +42,7 @@ export type DetailView = {
   recordContext: Node[];
   dependencies: Node[];
   candidates: Node[];
+  possibleFollowups: Node[];
   incoming: Edge[];
   outgoing: Edge[];
   byId: Map<string, Node>;
@@ -70,18 +71,25 @@ export function detailView(version: Version, selected: string): DetailView | nul
   const dependencies = version.nodes.filter(n => n.id !== node.id && logicPath.has(n.id));
   const candidateIds = evidenceSelection ? new Set<string>() : candidates(version.edges, logicPath, 'logic');
   const { incoming, outgoing } = explicitNodeLinks(version, node.id);
+  // A decision candidate's recorded follow-ups may be useful to inspect,
+  // but an importer-suggested edge is not supporting evidence. Never
+  // traverse through the unconfirmed edge or make it a verified consequence.
+  const possibleIds = new Set(node.kind === 'decision'
+    ? outgoing.filter(edge => edgeGroup(edge) === 'evidence' && isUnconfirmedEdge(edge)).map(edge => edge.to)
+    : []);
   return {
     versionId: version.id,
     node, caption: nodeCaption(node), evidenceSelection, sourceHint, records, missing, links,
     recordContext, dependencies,
     candidates: version.nodes.filter(n => candidateIds.has(n.id)),
+    possibleFollowups: version.nodes.filter(n => possibleIds.has(n.id) && isRecord(n)),
     incoming, outgoing,
     byId: new Map(version.nodes.map(item => [item.id, item])),
   };
 }
 
 export function detailMarkup(view: DetailView, nodeButton: (n: Node) => string, pinned: (id: string) => boolean): string {
-  const { node, evidenceSelection, sourceHint, records, missing, links, recordContext, dependencies, candidates } = view;
+  const { node, evidenceSelection, sourceHint, records, missing, links, recordContext, dependencies, candidates, possibleFollowups } = view;
   const frontend = view.node.kind === 'target' || view.node.kind === 'component';
   const composition = view.node.pluginData && Object.keys(view.node.pluginData).length
     ? Object.entries(view.node.pluginData).map(([key, value]) => `<div class="channel-row"><code>${esc(key)}=${esc(value)}</code></div>`).join('')
@@ -99,6 +107,7 @@ export function detailMarkup(view: DetailView, nodeButton: (n: Node) => string, 
     <div class="status ${missing ? 'warning' : ''}">${missing ? '◌ Evidence gap detected' : '✓ Supporting records available'}<small>${missing ? 'Missing records are not inferred or fabricated.' : 'Linked records are not independently verified.'}</small>${unconfirmedNotice([...view.incoming, ...view.outgoing], 'small')}</div>
     <h3>${evidenceSelection ? 'Selected development record' : 'Supporting evidence'}</h3>
     ${records.map(n => `<article class="record ${n.status === 'missing' ? 'missing' : ''}"><button type="button" class="record-link" data-node="${esc(n.id)}"><i class="dot" style="background:${nodeColor(n)}"></i> ${esc(n.label)} <span>${esc(n.kind)} · ↗</span></button><div class="source">${esc(sourceLabel(n) ?? 'SOURCE NOT PROVIDED')}</div><p>${esc(n.content || n.description || (n.check ? '' : 'Evidence content is missing from this snapshot.'))}</p>${n.check ? `<div class="check-record"><h4>Check · rev ${esc(n.check.revision)} · ${esc(n.check.method)}</h4><p><strong>Expected:</strong> ${esc(n.check.expected)}</p><p><strong>Observed:</strong> ${n.check.observed.trim() ? esc(n.check.observed) : '<em>Not run</em> — this check was identified but its execution did not occur.'}</p><small>Recorded as supplied — not a computed verdict.${n.check.revision !== view.versionId ? ` Applies to rev ${esc(n.check.revision)}, not this snapshot — it does not close this snapshot's evidence gap.` : ''}</small></div>` : n.kind === 'evidence' ? '<div class="check-record no-check"><small>No verification check recorded.</small></div>' : ''}<code>${esc(n.id)}</code></article>`).join('') || '<div class="empty-inline">No development records reachable from this node.</div>'}
+    ${possibleFollowups.length ? `<h3>Possible follow-up records · not proof</h3><p class="muted">These are directly linked candidates, not verified consequences of the decision. Select a record to inspect its own observed evidence.</p><div class="path">${possibleFollowups.map(nodeButton).join('')}</div>` : ''}
     <h3>${evidenceSelection ? 'Affected targets · reverse trace' : 'Decision path'}</h3>
     <div class="path">${links.map(nodeButton).join('') || '<p class="muted">No linked records in this snapshot.</p>'}</div>
     ${evidenceSelection && recordContext.length ? `<h3>Linked development records</h3><div class="path">${recordContext.map(nodeButton).join('')}</div>` : ''}

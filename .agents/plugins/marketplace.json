@@ -1,0 +1,12 @@
+{
+  "name": "traceblueprint-local",
+  "interface": {"displayName": "TraceBlueprint Local"},
+  "plugins": [
+    {
+      "name": "traceblueprint",
+      "source": {"source": "local", "path": "./"},
+      "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+      "category": "Developer Tools"
+    }
+  ]
+}

@@ -89,3 +89,25 @@ test('an inferred link with no stored note is not proof and invents no note', ()
   assert.ok(detailMarkup(view, () => '', () => false).includes(proof));
   assert.equal(version.edges[0].confirmation, undefined);
 });
+
+
+test('decision candidates expose possible follow-ups without counting them as evidence', () => {
+  const decision = { id: 'd', label: 'Decision candidate', kind: 'decision', description: 'User message; not approval' };
+  const action = { id: 'a', label: 'Action', kind: 'action', content: 'Recorded action' };
+  const observed = { id: 'o', label: 'Recorded outcome', kind: 'evidence', content: 'Exit 1' };
+  const version = { id: 'v', label: 'Selected session', nodes: [decision, action, observed], edges: [
+    { from: 'd', to: 'a', type: 'documentedBy', inferred: true },
+    { from: 'a', to: 'o', type: 'supportedBy' },
+  ] };
+  const view = detailView(version, 'd');
+  assert.deepEqual(view.possibleFollowups.map(n => n.id), ['a']);
+  assert.deepEqual(view.records, []);
+  assert.equal(view.missing, true);
+  const markup = detailMarkup(view, n => `<button>${n.label}</button>`, () => false);
+  assert.match(markup, /Possible follow-up records · not proof/);
+  assert.match(markup, /Evidence gap detected/);
+  assert.match(markup, /<button>Action<\/button>/);
+  assert.doesNotMatch(markup, /Recorded outcome/);
+  const actionView = detailView(version, 'a');
+  assert(actionView.recordContext.some(n => n.id === 'o'));
+});
