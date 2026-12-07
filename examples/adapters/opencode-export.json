@@ -16,7 +16,7 @@
         {"id": "prt_r1", "type": "reasoning", "sessionID": "ses_abcd1234", "text": "hidden chain of thought, never displayed"},
         {"id": "prt_f2", "type": "file", "sessionID": "ses_abcd1234", "path": "docs/spec.md"},
         {"id": "prt_w1", "type": "widget", "sessionID": "ses_abcd1234"},
-        {"id": "prt_t2", "type": "tool", "callID": "call_2", "tool": "bash", "sessionID": "ses_abcd1234", "state": {"status": "error", "input": {"command": "npm test"}, "output": "API key sk-live1234567890abcdef leaked"}}
+        {"id": "prt_t2", "type": "tool", "callID": "call_2", "tool": "bash", "sessionID": "ses_abcd1234", "state": {"status": "error", "input": {"command": "npm test"}, "output": "API request failed: permission denied"}}
       ]
     }
   ]
