@@ -2,7 +2,12 @@
 //! review bundle. A user request is a candidate decision, not proof of
 //! approval; same-turn associations are inferred, never causal evidence.
 use serde_json::{json, Value};
-use std::{collections::HashSet, fs::File, io::Read, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    fs::File,
+    io::Read,
+    path::Path,
+};
 
 use crate::{cli_error, invalid_input, sha256_hex, CliError};
 
@@ -11,6 +16,25 @@ const RECORD_LIMIT: usize = 4000;
 
 fn string<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or("")
+}
+
+fn response_user_text(payload: &Value) -> Option<String> {
+    if string(payload, "type") != "message" || string(payload, "role") != "user" {
+        return None;
+    }
+    let parts = payload["content"].as_array()?;
+    let text = parts.iter()
+        .filter(|part| string(part, "type") == "input_text")
+        .map(|part| string(part, "text"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    // Codex also uses user-role response items for developer-supplied context.
+    let starts_with_context = [
+        "<environment_context>", "<user_instructions>", "<permissions instructions>",
+        "<collaboration_mode>", "<skills_instructions>", "<developer_instructions>",
+        "<system-reminder>", "# AGENTS.md instructions",
+    ].iter().any(|prefix| text.trim_start().starts_with(prefix));
+    (!starts_with_context && !text.trim().is_empty()).then_some(text)
 }
 
 // User-message excerpts are explicitly opt-in, bounded and conservative.
@@ -67,6 +91,7 @@ struct Board {
     unknown: usize,
     seen: HashSet<String>,
     pending: HashSet<String>,
+    unmatched_requests: HashMap<(String, bool), usize>,
 }
 impl Board {
     fn node(&mut self, kind: &str, label: &str, line: usize, description: &str) -> String {
@@ -89,6 +114,7 @@ impl Board {
         self.requests.clear();
         self.seen.clear();
         self.pending.clear();
+        self.unmatched_requests.clear();
     }
     fn finish(&mut self, line: usize, failed: bool) {
         if !self.active || !self.pending.is_empty() {
@@ -103,8 +129,22 @@ impl Board {
         self.active = false;
         self.saw_terminal = true;
         self.requests.clear();
+        self.unmatched_requests.clear();
     }
-    fn request(&mut self, text: &str, line: usize, excerpts: bool) {
+    fn request(&mut self, text: &str, line: usize, excerpts: bool, event_request: bool) {
+        // Pair mirrored records one-for-one within the turn, keeping the
+        // earlier source line so subsequent actions can still be associated.
+        let normalized = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if normalized.is_empty() {
+            return;
+        }
+        if let Some(count) = self.unmatched_requests.get_mut(&(normalized.clone(), !event_request)) {
+            if *count > 0 {
+                *count -= 1;
+                return;
+            }
+        }
+        *self.unmatched_requests.entry((normalized, event_request)).or_default() += 1;
         let label = if excerpts {
             excerpt(text).map(|s| format!("User request candidate: {s}"))
         } else {
@@ -217,6 +257,7 @@ fn project(input: &str, excerpts: bool) -> Result<Value, CliError> {
         unknown: 0,
         seen: HashSet::new(),
         pending: HashSet::new(),
+        unmatched_requests: HashMap::new(),
     };
     b.session = b.node(
         "session",
@@ -224,15 +265,6 @@ fn project(input: &str, excerpts: bool) -> Result<Value, CliError> {
         0,
         "Local one-shot projection; no raw transcript copied.",
     );
-    // Rollout event_msg is authoritative for visible user messages; fallback
-    // response_item only if the selected file has no event_msg user records.
-    let has_user_events = input.lines().any(|line| {
-        serde_json::from_str::<Value>(line).is_ok_and(|v| {
-            string(&v, "type") == "event_msg"
-                && v.get("payload")
-                    .is_some_and(|p| string(p, "type") == "user_message")
-        })
-    });
     let mut records = 0;
     for (i, raw) in input.lines().enumerate() {
         if raw.trim().is_empty() {
@@ -294,7 +326,7 @@ fn project(input: &str, excerpts: bool) -> Result<Value, CliError> {
                     "task_started" | "turn_started" => b.begin(),
                     "task_complete" | "turn_complete" | "turn_completed" => b.finish(line, false),
                     "turn_aborted" | "task_failed" => b.finish(line, true),
-                    "user_message" => b.request(string(p, "message"), line, excerpts),
+                    "user_message" => b.request(string(p, "message"), line, excerpts, true),
                     kind if action_kind(kind).is_some() => {
                         if b.unique(string(p, "call_id")) {
                             b.item_action(action_kind(kind).unwrap(), line, p);
@@ -310,24 +342,8 @@ fn project(input: &str, excerpts: bool) -> Result<Value, CliError> {
                 }
             }
             "response_item" => {
-                let p = &v["payload"];
-                // Ignore all hidden reasoning, tool arguments and tool output.
-                if !has_user_events && string(p, "type") == "message" && string(p, "role") == "user"
-                {
-                    let text = p["content"]
-                        .as_array()
-                        .map(|parts| {
-                            parts
-                                .iter()
-                                .filter(|v| string(v, "type") == "input_text")
-                                .map(|v| string(v, "text"))
-                                .collect::<Vec<_>>()
-                                .join(" ")
-                        })
-                        .unwrap_or_default();
-                    if !text.is_empty() {
-                        b.request(&text, line, excerpts)
-                    }
+                if let Some(text) = response_user_text(&v["payload"]) {
+                    b.request(&text, line, excerpts, false);
                 }
             }
             _ => b.unknown += 1,
@@ -388,6 +404,32 @@ pub(super) fn run(path: &Path, excerpts: bool) -> Result<Value, CliError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mixed_rollout_preserves_fallback_requests_and_pairs_mirrors_per_turn() {
+        let input = r#"{"type":"event_msg","payload":{"type":"task_started"}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Same   request"}]}}
+{"type":"event_msg","payload":{"type":"user_message","message":"Same request"}}
+{"type":"event_msg","payload":{"type":"exec_command_end","call_id":"a","exit_code":0}}
+{"type":"event_msg","payload":{"type":"task_complete"}}
+{"type":"event_msg","payload":{"type":"task_started"}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>VISIBLE-NOT-A-REQUEST</environment_context>"}]}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Same request"}]}}
+{"type":"response_item","payload":{"type":"reasoning","text":"HIDDEN"}}
+{"type":"event_msg","payload":{"type":"exec_command_end","call_id":"b","exit_code":0}}
+{"type":"event_msg","payload":{"type":"task_complete"}}"#;
+        let bundle = project(input, true).unwrap();
+        let version = &bundle["versions"][0];
+        let nodes = version["nodes"].as_array().unwrap();
+        let decisions: Vec<_> = nodes.iter().filter(|n| n["kind"] == "decision").collect();
+        assert_eq!(decisions.len(), 2);
+        let action = nodes.iter().find(|n| n["label"].as_str().unwrap().ends_with("line 10")).unwrap();
+        assert!(version["edges"].as_array().unwrap().iter().any(|e|
+            e["from"] == decisions[1]["id"] && e["to"] == action["id"]
+                && e["type"] == "documentedBy" && e["inferred"] == true));
+        assert!(!bundle.to_string().contains("VISIBLE-NOT-A-REQUEST"));
+        assert!(!bundle.to_string().contains("HIDDEN"));
+        assert!(!project(input, false).unwrap().to_string().contains("Same request"));
+    }
     #[test]
     fn rollout_has_candidate_and_scoped_evidence() {
         let input = r#"{"type":"event_msg","payload":{"type":"task_started"}}

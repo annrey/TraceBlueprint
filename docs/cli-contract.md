@@ -23,6 +23,7 @@ The `preview-provenance` batch commands print exactly one JSON document to stdou
         "total": 1,
         "resolved": 0,
         "staleRevision": 0,
+        "contentMismatch": 0,
         "missingSource": 0,
         "symbolNotFound": 0,
         "invalidReference": 0,
@@ -39,7 +40,7 @@ The `preview-provenance` batch commands print exactly one JSON document to stdou
         }
       ],
       "referencesOmitted": 0,
-      "scope": "Syntactic source presence in the explicitly selected root only; the selected revision is caller-supplied and not independently verified; source authenticity, execution, behavior, and causality are not verified."
+      "scope": "Checks symbol presence and recorded source byte digests within the selected root. Revision labels are caller-supplied. Source authenticity, execution, behavior, and causality are outside this check."
     }
   }
 }
@@ -47,9 +48,15 @@ The `preview-provenance` batch commands print exactly one JSON document to stdou
 
 `warnings` is an optional top-level string array. Scan warnings are structured there in envelope mode and do not appear as human-readable stderr.
 
+`scan <source-dir> [snapshot-id] --into <bundle.json>` returns `created` for a new file or `appended` for a new snapshot in an existing valid file. Reusing a snapshot ID returns `conflict`. Confirmation and scan append coordinate through a persistent sibling lock file. The browser sends its reviewed `bundleSha256` when confirming a link. If the revision changed, confirmation returns HTTP 409 and preserves the bundle on disk.
+
+Each scanned snapshot stores `scanCoverage` with the discovered and scanned module counts, skipped paths with reasons, and partial parse paths. The caller-supplied snapshot ID is a label. `moduleInputsSha256` identifies the TS/JS modules whose bytes the scanner read. For each module in order by portable relative path, it hashes the path's byte length as an unsigned 64-bit big-endian integer, the UTF-8 path, and the lowercase hexadecimal SHA-256 of the file bytes. `moduleContentSha256` stores those per-path hashes. Excluded directories, skipped modules, HTML, and alias configuration are outside the digest's scope.
+
 `validate` reports bundle schema compatibility in `result.schema`: integer `1` is `legacy-v1`, canonical `"1.0.0"` is `current`, and a later stable major-1 release is `compatible-newer`. `scan` writes canonical `"schemaVersion": "1.0.0"`. `migrate <input-bundle> <output-bundle>` converts a legacy integer-`1` bundle to canonical semver without semantic changes by replacing only the version-marker bytes, preserving additive fields, unrelated formatting, and high-precision numeric lexemes. New output files are private (0600 on Unix), cannot overwrite existing files, and are removed if a write error occurs. The command fails with `invalid_input` for already-semver input, `invalid_bundle` for unsupported or malformed schema/input, `input_too_large` when the migrated bytes would cross the readable ceiling, and `conflict` when the output already exists.
 
-`validate` also always reports structured source-resolution coverage in `result.sourceResolution`. Without `--source-root`, every `codeLinks` reference is `notChecked`, preserving offline review without implying verification. With `validate <bundle> --source-root <dir>`, references are checked read-only beneath that explicitly selected directory. `--source-revision <rev>` may be added only with a source root; a reference whose recorded `revision` differs (or is absent) is `staleRevision`. The revision is a caller-supplied identifier compared with bundle metadata; the command does not inspect git or prove that the selected root is actually at that revision. Other per-reference statuses are `resolved`, `missingSource`, `symbolNotFound`, and `invalidReference`; the aggregate status is `notChecked`, `noReferences`, `resolved`, or `issuesFound`. Symbols must be declared in a completely parsed TypeScript/JavaScript file; file existence alone or a partial/error-containing parse does not resolve a symbol reference. References in other languages remain `notChecked` rather than being parsed with the wrong grammar. Absolute paths, parent traversal, backslash paths, and symlinks resolving outside the root are invalid references. Resolution is syntactic presence only: it does not authenticate source, execute code, or verify behavior. Source files over the 256 MiB readable ceiling are unavailable. Per-reference output is capped at 200 entries, with `referencesOmitted` counting the rest while `counts` still covers every reference.
+`validate` reports structured source-resolution coverage in `result.sourceResolution`. Without `--source-root`, references are `notChecked`. With `validate <bundle> --source-root <dir>`, references are checked read-only beneath that directory. `--source-revision <rev>` compares a caller-supplied identifier to the recorded `revision`. A missing or different identifier returns `staleRevision`. Git revision is outside the check's scope. When the snapshot records a digest for the link path in `scanCoverage.moduleContentSha256`, validation compares source bytes and returns `contentMismatch` if they differ, even when the symbol still exists. Links without a digest retain syntactic resolution.
+
+Other per-reference statuses are `resolved`, `missingSource`, `symbolNotFound`, `ambiguousSymbol`, and `invalidReference`. The aggregate status is `notChecked`, `noReferences`, `resolved`, or `issuesFound`. Symbols must be declared in a completely parsed supported source file. Unsupported languages remain `notChecked`. Absolute paths, parent traversal, backslash paths, and symlinks resolving outside the root are invalid references. Source files over the 256 MiB readable ceiling are unavailable. Resolution covers source bytes and syntactic presence where available. It does not authenticate source, execute code, or verify behavior. Per-reference output is capped at 200 entries, with `referencesOmitted` counting the rest while `counts` covers every reference.
 
 Query commands keep their existing result document inside `result`; HTTP parity compares the HTTP JSON with that unwrapped value. `serve` startup prints a success envelope whose result contains `status`, `url`, `mode`, and `bundleSha256`, then keeps serving.
 

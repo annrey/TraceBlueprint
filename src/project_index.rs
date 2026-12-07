@@ -113,6 +113,8 @@ pub(super) fn search<'a>(
                     .is_some_and(|label| label.contains(&folded))
                 || node.label.to_lowercase().contains(&folded)
                 || source.is_some_and(|label| label.to_lowercase().contains(&folded))
+                || node.plugin_data.as_ref().and_then(|data| data.get("scan.visibletext"))
+                    .is_some_and(|visible| visible.to_lowercase().contains(&folded))
                 || node.code_links.as_ref().is_some_and(|links| {
                     links.iter().any(|link| {
                         link.path.to_lowercase().contains(&folded)
