@@ -1,5 +1,5 @@
 import { anchorHint, edgeColor, edgeGroup, edgeStateLabel, group, isUnconfirmedEdge, nodeCaption, nodeColor, type Node } from '../graph';
-import { kindCounts, scopeLine } from '../graph-reading';
+import { graphJunctions, kindCounts, scopeLine } from '../graph-reading';
 import { esc } from '../inspector';
 import { sameEdge } from '../path-query';
 import { state } from '../state';
@@ -37,7 +37,9 @@ export function renderRelationships() {
   const byId = new Map(nodes.map(n => [n.id, n]));
   const relMount = document.querySelector('#graph-relationships');
   if (relMount) {
-    relMount.innerHTML = `<h3>Visible relationships</h3>${edges.map(e => `<div class="graph-link"><button type="button" data-node="${esc(e.from)}">${esc(nodeCaption(byId.get(e.from)!))}</button><code style="color:${edgeColor(e)}">${esc(e.type)}${edgeStateLabel(e)} →</code><button type="button" data-node="${esc(e.to)}">${esc(nodeCaption(byId.get(e.to)!))}</button></div>`).join('') || '<p class="muted">No connections match this filter.</p>'}`;
+    const junctions = graphJunctions(nodes, edges);
+    const overview = junctions.length ? `<h3>Explore branches &amp; joins</h3><p class="muted">Visible topology only. A branch is not necessarily a rejected or accepted alternative; a join is not proof of causation. Select an object to inspect its records.</p><div class="path">${junctions.map(row => `<button type="button" data-node="${esc(row.id)}"><span class="node-btn-label">${esc(nodeCaption(byId.get(row.id)!))}</span><span class="node-btn-kind">${row.incoming > 1 ? `Join · ${row.incoming} in` : ''}${row.incoming > 1 && row.outgoing > 1 ? ' / ' : ''}${row.outgoing > 1 ? `Branch · ${row.outgoing} out` : ''}${row.unconfirmed ? ` · ${row.unconfirmed} unconfirmed links` : ''}</span></button>`).join('')}</div>` : '';
+    relMount.innerHTML = `${overview}<h3>Visible relationships</h3>${edges.map(e => `<div class="graph-link"><button type="button" data-node="${esc(e.from)}">${esc(nodeCaption(byId.get(e.from)!))}</button><code style="color:${edgeColor(e)}">${esc(e.type)}${edgeStateLabel(e)} →</code><button type="button" data-node="${esc(e.to)}">${esc(nodeCaption(byId.get(e.to)!))}</button></div>`).join('') || '<p class="muted">No connections match this filter.</p>'}`;
   }
 }
 

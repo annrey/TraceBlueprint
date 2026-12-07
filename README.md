@@ -71,6 +71,19 @@ reports; Hermes host integration remains future work. For installation,
 privacy boundaries, direct CLI use and the support matrix see
 [Codex integration](docs/codex-integration.md).
 
+## Explore graph-shaped decisions
+
+In the relation map, **Explore branches & joins** lists visible objects with
+multiple distinct incoming or outgoing neighbors. Select a junction to return
+to that same object in the map and inspect its actual links and records. The
+list follows the active map scope/filter; parallel relations and self-links do
+not create new branches. Unconfirmed links are explicitly counted.
+
+This is a graph-thinking reading aid: paths can split and reconnect rather
+than form a single tree. It does not generate ideas, infer rejected alternatives,
+or claim that a shared node proves causal influence. TraceBlueprint remains
+an independent local 3D map and evidence workbench.
+
 ## Build a local portable package
 
 ```sh
