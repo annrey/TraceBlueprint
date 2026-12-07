@@ -43,6 +43,8 @@ Both return the same versioned object for the same bundle, snapshot, and search 
 
 Omit the query for a project overview. The search matches a lowercased substring of the node ID, label, context label, source hint, code-link path or symbol, or extracted UI text in `pluginData["scan.visibletext"]`. The same result fields are returned for all match types. Extracted text can include static JSX child literals in conditional branches. The scanner stores bounded tokens, so search by a word or label fragment. Exact ID matches come first, then exact context-label matches, then other matches. Ties are sorted by node ID. A context label is optional, single-line display text, trimmed to at most 120 Unicode characters. The result is capped at 50 nodes, and `total` counts matches before the cap. The query is limited to 128 Unicode characters before trimming. The reported query is trimmed but not lowercased.
 
+Markup templates passed as function arguments are excluded from visible text on new scans. A search match identifies a source candidate for review.
+
 A successful empty result differs from a failed query. HTTP errors return `{"error":{"code":"…","message":"…"}}`: `invalid_query` (400), `missing_snapshot` (400), or `snapshot_not_found` (404). The CLI reports the same failure on standard error with a nonzero exit and no JSON result. A source hint, when present, is single-line display text of at most 256 characters. A source hint is omitted if it is empty, is not text, or contains control characters after trimming. The index neither reads the referenced file nor follows a URL. Raw development notes and source contents are not returned by the index.
 
 ## First walkthrough

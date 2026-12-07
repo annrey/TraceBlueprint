@@ -1507,7 +1507,13 @@ fn syntax_visible_control_facts(
             }
             "template_string" => {
                 let markup = template_markup_source(node, source);
-                visible.extend(visible_ui_tokens(&markup));
+                let container = std::iter::successors(node.parent(), |parent| parent.parent())
+                    .find(|ancestor| !matches!(ancestor.kind(),
+                        "parenthesized_expression" | "ternary_expression" | "binary_expression"
+                        | "as_expression" | "satisfies_expression" | "non_null_expression"));
+                if !container.is_some_and(|ancestor| ancestor.kind() == "arguments") {
+                    visible.extend(visible_ui_tokens(&markup));
+                }
                 let lower = markup.to_ascii_lowercase();
                 controls.extend(extract_controls(&lower, &markup));
             }

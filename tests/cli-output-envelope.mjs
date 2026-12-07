@@ -89,7 +89,9 @@ function finding(objectId, bundleDigest = digest) {
   const bundle = join(dir, 'review.json');
   mkdirSync(source);
   const panel = join(source, 'Panel.tsx');
-  const text = `export default function Panel() { return <button title="attribute-only">
+  const text = `export default function Panel() {
+    console.log((\`<span>debugmarkup</span>\`));
+    return <button title="attribute-only">
     快捷战术 {a ? '停止发送' : b ? '识别中' : '语音'} {log('hidden argument')}
   </button> }`;
   const skipped = 's'.repeat(128) + '.ts';
@@ -118,7 +120,7 @@ function finding(objectId, bundleDigest = digest) {
     assert.equal(result.items[0].id, 'module:Panel.tsx', query);
     assert.equal(result.items[0].pluginData, undefined);
   }
-  for (const query of ['attribute-only', 'hidden argument']) {
+  for (const query of ['attribute-only', 'hidden argument', 'debugmarkup']) {
     assert.equal(envelope(['index', bundle, 'review-label', query]).result.total, 0);
   }
   const validation = () => envelope(['validate', bundle, '--source-root', source, '--source-revision', 'review-label']).result.sourceResolution;
