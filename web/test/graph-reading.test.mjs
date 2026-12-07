@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { kindCounts, recordCountLabel, scopeLine } from '../src/graph-reading.ts';
+import { graphJunctions, kindCounts, recordCountLabel, scopeLine } from '../src/graph-reading.ts';
 
 test('legend counts only kinds that are drawn, most numerous first', () => {
   const rows = kindCounts([
@@ -33,4 +33,22 @@ test('the details count names supporting records, and an empty selection does no
   assert.equal(recordCountLabel(null), 'No object selected');
   assert.equal(recordCountLabel(1), '1 supporting record');
   assert.equal(recordCountLabel(0), '0 supporting records');
+});
+
+test('graph thinking reads distinct branches and joins without treating candidates as proof', () => {
+  const nodes = ['root','a','b','join','isolated'].map(id => ({id, label:id, kind:'decision'}));
+  const edges = [
+    {from:'root',to:'a',type:'derivedFrom',inferred:true},
+    {from:'root',to:'a',type:'documentedBy',inferred:true},
+    {from:'root',to:'b',type:'derivedFrom'},
+    {from:'a',to:'join',type:'derivedFrom',inferred:true},
+    {from:'b',to:'join',type:'derivedFrom'},
+    {from:'join',to:'join',type:'derivedFrom'},
+    {from:'join',to:'outside',type:'derivedFrom'},
+  ];
+  assert.deepEqual(graphJunctions(nodes, edges), [
+    {id:'root',incoming:0,outgoing:2,unconfirmed:2},
+    {id:'join',incoming:2,outgoing:0,unconfirmed:1},
+  ]);
+  assert.deepEqual(graphJunctions(nodes, edges.filter(e => e.to !== 'b' && e.from !== 'b')), []);
 });

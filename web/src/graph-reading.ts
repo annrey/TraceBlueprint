@@ -34,3 +34,25 @@ export function recordCountLabel(count: number | null): string {
 function countPhrase(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
+
+// Read only the rendered graph topology. A branch or join describes
+// distinct neighboring objects, not alternatives, approvals or causation.
+// Parallel relations do not manufacture a branch; self-links and off-map
+// endpoints are excluded. Candidate relation counts remain explicit.
+import { isUnconfirmedEdge, type Edge } from './graph.ts';
+
+export type GraphJunction = { id: string; incoming: number; outgoing: number; unconfirmed: number };
+
+export function graphJunctions(nodes: readonly { id: string }[], edges: readonly Edge[]): GraphJunction[] {
+  const byId = new Map(nodes.map(n => [n.id, { incoming: new Set<string>(), outgoing: new Set<string>(), unconfirmed: 0 }]));
+  for (const edge of edges) {
+    const from = byId.get(edge.from), to = byId.get(edge.to);
+    if (!from || !to || from === to) continue;
+    from.outgoing.add(edge.to);
+    to.incoming.add(edge.from);
+    if (isUnconfirmedEdge(edge)) { from.unconfirmed++; to.unconfirmed++; }
+  }
+  return [...byId].flatMap(([id, row]) => row.incoming.size > 1 || row.outgoing.size > 1
+    ? [{ id, incoming: row.incoming.size, outgoing: row.outgoing.size, unconfirmed: row.unconfirmed }]
+    : []);
+}
