@@ -90,8 +90,10 @@ session bundles. Never pass a directory or automatically search session history.
 The selected file may be incomplete. The map exposes candidate decisions
 from recorded user turns (where present), recorded actions and observed
 result markers. Mixed Codex rollouts can contain both user events and
-user-role response items. Matching visible text across the two formats
-is paired within each turn, and recognized injected context is omitted.
+user-role response items. Matching visible text and attachment-only messages
+are paired within each turn. The map records attachment-only requests
+without retaining the media, references, or paths. Recognized injected
+context is omitted.
 Only the latest preceding user request inside an explicit turn
 is suggested as a candidate association. The importer does not classify semantic
 approval, link to a specific code symbol or commit, or copy private artifact paths;

@@ -18,6 +18,14 @@ fn string<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or("")
 }
 
+fn event_user_text(payload: &Value) -> Option<&str> {
+    let text = string(payload, "message");
+    let has_attachment = ["images", "file_ids", "local_images", "audio", "audio_references"]
+        .iter()
+        .any(|&field| payload[field].as_array().is_some_and(|items| !items.is_empty()));
+    (!text.trim().is_empty() || has_attachment).then_some(text)
+}
+
 fn response_user_text(payload: &Value) -> Option<String> {
     if string(payload, "type") != "message" || string(payload, "role") != "user" {
         return None;
@@ -34,7 +42,9 @@ fn response_user_text(payload: &Value) -> Option<String> {
         "<collaboration_mode>", "<skills_instructions>", "<developer_instructions>",
         "<system-reminder>", "# AGENTS.md instructions",
     ].iter().any(|prefix| text.trim_start().starts_with(prefix));
-    (!starts_with_context && !text.trim().is_empty()).then_some(text)
+    let has_attachment = parts.iter()
+        .any(|part| matches!(string(part, "type"), "input_image" | "input_audio"));
+    (!starts_with_context && (!text.trim().is_empty() || has_attachment)).then_some(text)
 }
 
 // User-message excerpts are explicitly opt-in, bounded and conservative.
@@ -135,9 +145,6 @@ impl Board {
         // Pair mirrored records one-for-one within the turn, keeping the
         // earlier source line so subsequent actions can still be associated.
         let normalized = text.split_whitespace().collect::<Vec<_>>().join(" ");
-        if normalized.is_empty() {
-            return;
-        }
         if let Some(count) = self.unmatched_requests.get_mut(&(normalized.clone(), !event_request)) {
             if *count > 0 {
                 *count -= 1;
@@ -326,7 +333,11 @@ fn project(input: &str, excerpts: bool) -> Result<Value, CliError> {
                     "task_started" | "turn_started" => b.begin(),
                     "task_complete" | "turn_complete" | "turn_completed" => b.finish(line, false),
                     "turn_aborted" | "task_failed" => b.finish(line, true),
-                    "user_message" => b.request(string(p, "message"), line, excerpts, true),
+                    "user_message" => {
+                        if let Some(text) = event_user_text(p) {
+                            b.request(text, line, excerpts, true);
+                        }
+                    }
                     kind if action_kind(kind).is_some() => {
                         if b.unique(string(p, "call_id")) {
                             b.item_action(action_kind(kind).unwrap(), line, p);
@@ -404,6 +415,35 @@ pub(super) fn run(path: &Path, excerpts: bool) -> Result<Value, CliError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn attachment_only_requests_are_paired_privately_and_link_later_actions() {
+        let input = r#"{"type":"event_msg","payload":{"type":"task_started"}}
+{"type":"event_msg","payload":{"type":"user_message","message":"Earlier request"}}
+{"type":"event_msg","payload":{"type":"user_message","message":"","images":["data:image/png;base64,PRIVATE-IMAGE"]}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,PRIVATE-IMAGE"}]}}
+{"type":"event_msg","payload":{"type":"exec_command_end","call_id":"a","exit_code":0}}
+{"type":"event_msg","payload":{"type":"task_complete"}}
+{"type":"event_msg","payload":{"type":"task_started"}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_image","file_id":"PRIVATE-FILE-ID"}]}}
+{"type":"event_msg","payload":{"type":"user_message","message":" ","images":[]}}
+{"type":"event_msg","payload":{"type":"exec_command_end","call_id":"b","exit_code":0}}
+{"type":"event_msg","payload":{"type":"task_complete"}}"#;
+        let bundle = project(input, true).unwrap();
+        let version = &bundle["versions"][0];
+        let nodes = version["nodes"].as_array().unwrap();
+        let requests: Vec<_> = nodes.iter().filter(|n| n["kind"] == "decision").collect();
+        assert_eq!(requests.len(), 3);
+        for (request, line) in [(&requests[1], 5), (&requests[2], 10)] {
+            let action = nodes.iter().find(|n| {
+                n["kind"] == "action" && n["source"] == format!("JSONL line {line}")
+            }).unwrap();
+            assert!(version["edges"].as_array().unwrap().iter().any(|edge| {
+                edge["from"] == request["id"] && edge["to"] == action["id"]
+                    && edge["type"] == "documentedBy" && edge["inferred"] == true
+            }));
+        }
+        assert!(!bundle.to_string().contains("PRIVATE-"));
+    }
     #[test]
     fn mixed_rollout_preserves_fallback_requests_and_pairs_mirrors_per_turn() {
         let input = r#"{"type":"event_msg","payload":{"type":"task_started"}}
