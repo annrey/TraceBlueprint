@@ -34,7 +34,7 @@ jobs:
         run: node tests/cli-http-parity.mjs
       - name: Session decision workbench contract
         run: node --disable-warning=ExperimentalWarning --experimental-strip-types tests/session-decision-workbench.mjs
-      - name: Codex package metadata
+      - name: Agent plugin package metadata
         run: node scripts/verify-codex-package.mjs
       - name: Codex-only model boundary
         run: node tests/codex-only-model-boundary.mjs

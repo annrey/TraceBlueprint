@@ -61,15 +61,11 @@ Replace the synthetic fixture path with your explicitly selected local JSONL.
 The default omits user-message text. Optional `--include-excerpts` can
 contain private content even after redaction; use only for explicit private review.
 
-The shared `skills/`, root `plugin.json`, Codex compatibility manifest
-and repo-local marketplace are part of this repository. The Codex integration
-is a skills-only local package candidate, not a public marketplace listing.
-Use a clean source checkout for installation, separate from build artifacts;
-see the installation notes.
-OpenCode, Claude Code and Devin retain their existing selected-file import
-reports; Hermes host integration remains future work. For installation,
-privacy boundaries, direct CLI use and the support matrix see
-[Codex integration](docs/codex-integration.md).
+Codex and Hermes Agent can load the same skills-only plugin from this
+repository. Use a clean source checkout for installation, separate from
+build artifacts. The decision-map command reads one selected Codex export.
+OpenCode, Claude Code and Devin retain their selected-file import reports.
+See [plugin installation and CLI usage](docs/codex-integration.md).
 
 ## Explore graph-shaped decisions
 
@@ -157,7 +153,7 @@ See [the graph contract and walkthrough](docs/classified-graph.md).
 
 ## Project map
 
-For a bounded one-hop query, select an object in 3D Space, choose a destination and use **Find path**. The panel displays the declared `calls` edge and any provided sources or evidence gaps; the same result highlights the matching typed edge and stable node IDs in Space and 2D Logic. This requires the Rust server. A declaration does not verify source authenticity or causality. The query distinguishes a missing path from an unconfirmed-only edge (inferred, unresolved, or stale) and never confirms the latter. It does not search multiple hops.
+To inspect up to four hops, select an object in 3D Space, choose a destination and use **Find path**. The panel displays the route's `calls` edges and any provided sources or evidence gaps. Space and 2D Logic highlight the same typed edges and stable node IDs. The Rust CLI defaults to one hop and accepts `--max-hops 1..8`. The query distinguishes a missing path from one that needs an inferred, unresolved, or stale link. A declaration does not verify source authenticity or causality.
 
 The same query is available to an agent via `GET /api/path?snapshot=<id>&from=<id>&to=<id>` or `cargo run --locked -- path examples/captured-orders.bundle.json captured-orders-v1 target:review-draft service:review-draft`. Both use the same Rust function. `node tests/cli-http-parity.mjs` checks their JSON equivalence after `cargo build --locked` by unwrapping the CLI envelope — the same script also pins `impact` and `index` output plus the shared traversal/locator rules against `examples/parity.bundle.json`.
 
@@ -166,12 +162,12 @@ Browse the selected snapshot in **Project Map** or query it with `cargo run --lo
 ## Review new and existing software
 
 - **New feature:** use the built-in auto-assembly prototype, then open Inspect Logic to explain the observed result.
-- **Existing project:** serve a user-selected bundle to review mapped objects and evidence without executing the original app. Try the synthetic [captured-orders bundle](examples/captured-orders.bundle.json) to inspect two same-label controls with distinct review context and explicitly mapped image hotspots. To keep a TypeScript or JavaScript tree in one local bundle, save the first `scan` and append the next pass with `scan <source-dir> <new-snapshot-id> --into <bundle.json>`. A confirmed edge is copied only when the same endpoints and type are still present. The earlier snapshot is not rewritten, a new edge stays unconfirmed, and a finding stays bound to the bundle bytes it was saved against. While `serve <bundle.json>` is open, an unconfirmed link can be confirmed from its row. That writes the same file. The built-in demo has no such button.
-- **AI:** Use Codex explicitly when you want AI assistance. TraceBlueprint has no model downloader, inference runtime, provider keys, or automatic handoff to Codex. Local scan, preview, review, and evidence handling work independently. Existing mapping-candidate evidence remains readable without the old model.
-- **CLI:** all command output uses the versioned JSON envelope in [the CLI contract](docs/cli-contract.md); use `validate <bundle.json> [--source-root <dir>] [--source-revision <rev>]` (reports schema status and unchecked/resolved/stale/missing/invalid source-reference coverage), `migrate <input-bundle.json> <output-bundle.json>` (rewrites a legacy integer-1 bundle to canonical semver without overwriting), `inspect <bundle.json> <version-id> <object-id>`, `scan <source-dir> [snapshot-id] [--into <bundle.json>]` (drafts unconfirmed candidates from a TS/JS tree, or appends the next snapshot to an existing bundle), `confirm <bundle.json> <snapshot-id> (<from-id> <to-id> [--type <type>] | --all)` (promotes unconfirmed links to confirmed), `check-mapping-proof` (verifies exactly one provenance-bearing confirmed symptom-to-source candidate and optional digest-bound finding), `record-candidate-decision` (appends accepted/rejected candidate judgments to a local structured ledger without mutating the bundle), or `serve [bundle.json]` after `cargo run --locked --`.
+- **Existing project:** serve a user-selected bundle to review mapped objects and evidence without executing the original app. Try the synthetic [captured-orders bundle](examples/captured-orders.bundle.json) to inspect two same-label controls with distinct review context and explicitly mapped image hotspots. Use `scan <source-dir> <new-snapshot-id> --into <bundle.json>` to create or append a snapshot of a TypeScript or JavaScript tree. Each scan records skipped and partially parsed files and a digest of the source files read. A confirmed edge is copied only when the same endpoints and type are still present, and a new edge stays unconfirmed. While `serve <bundle.json>` is open, you can confirm an unconfirmed link from its row. The workbench checks the reviewed bundle digest before saving. Findings stay bound to the bundle bytes they were saved against.
+- **AI:** Use the Codex or Hermes plugin explicitly when you want AI assistance. Local scan, preview, review, and evidence handling work independently. Existing mapping-candidate evidence remains readable.
+- **CLI:** see [the CLI contract](docs/cli-contract.md) for the versioned JSON envelope, source-reference validation, scan, confirmation, and review commands. Run `cargo run --locked -- serve [bundle.json]` to open the workbench.
 - **Agent workflow:** use the [opt-in review skill](skills/preview-traceability/SKILL.md) and [review guide](docs/review-workflow.md) with a selected bundle. They do not launch an agent or scan session directories.
 
-Only the built-in demo can run the synthetic assembly. An explicitly supplied bundle is read-only, even if it uses the same snapshot and object IDs. The CLI imports user-selected agent exports.
+Only the built-in demo can run the synthetic assembly. The workbench opens supplied bundles in review mode without executing the mapped application. The CLI imports user-selected agent exports.
 
 ## Findings and repair handoff
 

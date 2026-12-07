@@ -2,7 +2,7 @@
 // Contract test for the versioned CLI output envelope. Fixtures are synthetic.
 import { execFileSync, spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdtempSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -73,6 +73,7 @@ function finding(objectId, bundleDigest = digest) {
     total: 1,
     resolved: 0,
     staleRevision: 0,
+    contentMismatch: 0,
     missingSource: 0,
     symbolNotFound: 0,
     ambiguousSymbol: 0,
@@ -80,6 +81,53 @@ function finding(objectId, bundleDigest = digest) {
     notChecked: 1,
   });
   assert.equal(out.result.sourceResolution.references[0].status, 'notChecked');
+}
+
+{
+  const dir = mkdtempSync(join(tmpdir(), 'pt-cli-scan-provenance-'));
+  const source = join(dir, 'src');
+  const bundle = join(dir, 'review.json');
+  mkdirSync(source);
+  const panel = join(source, 'Panel.tsx');
+  const text = `export default function Panel() {
+    console.log((\`<span>debugmarkup</span>\`));
+    return <button title="attribute-only">
+    快捷战术 {a ? '停止发送' : b ? '识别中' : '语音'} {log('hidden argument')}
+  </button> }`;
+  const skipped = 's'.repeat(128) + '.ts';
+  writeFileSync(panel, text);
+  writeFileSync(join(source, 'Incomplete.ts'), 'export const incomplete = (');
+  writeFileSync(join(source, skipped), 'export const skipped = true;');
+  const scan = label => envelope(['scan', source, label]).result;
+  const original = scan('review-label');
+  assert.equal(original.versions[0].scanCoverage.revisionBasis, 'callerSuppliedSnapshotId');
+  assert.equal(original.versions[0].scanCoverage.skippedFiles[0].path, skipped);
+  assert.deepEqual(original.versions[0].scanCoverage.partialParseFiles, ['Incomplete.ts']);
+  assert.equal(original.versions[0].scanCoverage.discoveredModules, 3);
+  assert.equal(original.versions[0].scanCoverage.scannedModules, 2);
+  assert.deepEqual(Object.keys(original.versions[0].scanCoverage.moduleContentSha256), ['Incomplete.ts', 'Panel.tsx']);
+  assert.equal(envelope(['scan', source, '--into', join(dir, 'default.json')]).result.snapshot, 'scan');
+  assert.equal(scan('other-label').versions[0].scanCoverage.moduleInputsSha256, original.versions[0].scanCoverage.moduleInputsSha256);
+  assert.equal(envelope(['scan', source, 'review-label', '--into', bundle]).result.status, 'created');
+  const firstBytes = readFileSync(bundle);
+  failure(['scan', source, 'review-label', '--into', bundle], 'conflict');
+  assert.deepEqual(readFileSync(bundle), firstBytes);
+  assert.deepEqual(JSON.parse(firstBytes), original);
+  assert.equal(envelope(['scan', source, 'follow-up', '--into', bundle]).result.status, 'appended');
+  assert.deepEqual(JSON.parse(readFileSync(bundle)).versions[0], original.versions[0]);
+  for (const query of ['快捷战术', '停止发送', '识别中', '语音']) {
+    const result = envelope(['index', bundle, 'review-label', query]).result;
+    assert.equal(result.items[0].id, 'module:Panel.tsx', query);
+    assert.equal(result.items[0].pluginData, undefined);
+  }
+  for (const query of ['attribute-only', 'hidden argument', 'debugmarkup']) {
+    assert.equal(envelope(['index', bundle, 'review-label', query]).result.total, 0);
+  }
+  const validation = () => envelope(['validate', bundle, '--source-root', source, '--source-revision', 'review-label']).result.sourceResolution;
+  assert.equal(validation().counts.resolved, 1);
+  writeFileSync(panel, text + '\n// change without removing the anchor');
+  assert.equal(validation().counts.contentMismatch, 1);
+  assert.notEqual(scan('review-label').versions[0].scanCoverage.moduleInputsSha256, original.versions[0].scanCoverage.moduleInputsSha256);
 }
 
 {

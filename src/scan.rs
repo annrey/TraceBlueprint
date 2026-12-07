@@ -8,6 +8,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 const SOURCE_EXTENSIONS: [&str; 8] = ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts"];
 const SKIP_DIRS: [&str; 9] = [
@@ -1463,22 +1464,31 @@ fn syntax_serialization_facts(nodes: &[tree_sitter::Node<'_>], source: &str) -> 
     out
 }
 
-/// A JSX child whose whole value is a string literal or a template with no
-/// substitution. A call argument such as `log("Save")` is not that child.
-fn jsx_child_literal(node: tree_sitter::Node<'_>, source: &str) -> Option<String> {
-    let parent = node.parent()?;
-    if !matches!(parent.kind(), "jsx_element" | "jsx_fragment") {
-        return None;
+/// Follow the values of rendered expressions. Ignore conditions and call arguments.
+fn jsx_child_literals(node: tree_sitter::Node<'_>, source: &str, visible: &mut BTreeSet<String>) {
+    let mut pending = vec![node];
+    while let Some(value) = pending.pop() {
+        match value.kind() {
+            "jsx_expression" | "parenthesized_expression" => {
+                let mut cursor = value.walk();
+                pending.extend(value.named_children(&mut cursor));
+            }
+            "ternary_expression" => {
+                pending.extend(value.child_by_field_name("consequence"));
+                pending.extend(value.child_by_field_name("alternative"));
+            }
+            "binary_expression"
+                if value.child_by_field_name("operator").is_some_and(|op| op.kind() == "&&") =>
+            {
+                pending.extend(value.child_by_field_name("right"));
+            }
+            _ => {
+                if let Some(literal) = static_string_like_content(value, source) {
+                    add_visible_fragment(visible, literal.as_bytes());
+                }
+            }
+        }
     }
-    let mut cursor = node.walk();
-    let children: Vec<_> = node
-        .named_children(&mut cursor)
-        .filter(|child| child.kind() != "comment")
-        .collect();
-    let [only] = children.as_slice() else {
-        return None;
-    };
-    static_string_like_content(*only, source)
 }
 
 fn syntax_visible_control_facts(
@@ -1491,14 +1501,19 @@ fn syntax_visible_control_facts(
     while let Some(node) = stack.pop() {
         match node.kind() {
             "jsx_text" => add_visible_fragment(&mut visible, node_text(node, source).as_bytes()),
-            "jsx_expression" => {
-                if let Some(literal) = jsx_child_literal(node, source) {
-                    add_visible_fragment(&mut visible, literal.as_bytes());
-                }
+            "jsx_expression" if node.parent().is_some_and(|parent|
+                matches!(parent.kind(), "jsx_element" | "jsx_fragment")) => {
+                jsx_child_literals(node, source, &mut visible);
             }
             "template_string" => {
                 let markup = template_markup_source(node, source);
-                visible.extend(visible_ui_tokens(&markup));
+                let container = std::iter::successors(node.parent(), |parent| parent.parent())
+                    .find(|ancestor| !matches!(ancestor.kind(),
+                        "parenthesized_expression" | "ternary_expression" | "binary_expression"
+                        | "as_expression" | "satisfies_expression" | "non_null_expression"));
+                if !container.is_some_and(|ancestor| ancestor.kind() == "arguments") {
+                    visible.extend(visible_ui_tokens(&markup));
+                }
                 let lower = markup.to_ascii_lowercase();
                 controls.extend(extract_controls(&lower, &markup));
             }
@@ -2319,14 +2334,16 @@ pub fn scan_with_warnings(root: &Path, snapshot_id: &str) -> Result<(Value, Vec<
                 .chars()
                 .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '"' | '\''))
     };
-    let mut skipped = Vec::new();
+    let mut skipped = BTreeMap::new();
+    let mut partial_files = Vec::new();
+    let mut module_inputs = BTreeMap::new();
     let mut warnings = Vec::new();
     let mut dropped: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut nodes = Vec::new();
     let mut imports_by_file: BTreeMap<PathBuf, Vec<CollectedImport>> = BTreeMap::new();
     for (file, (relative, link_path)) in &relatives {
         if module_id(relative).chars().count() > 128 {
-            skipped.push(format!("{relative}: node id would exceed 128 characters"));
+            skipped.insert(link_path, "node id would exceed 128 characters");
             dropped.insert(relative.clone());
             continue;
         }
@@ -2349,7 +2366,7 @@ pub fn scan_with_warnings(root: &Path, snapshot_id: &str) -> Result<(Value, Vec<
             "javascript"
         };
         if !valid_symbol(stem) {
-            skipped.push(format!("{relative}: file name cannot anchor a code link"));
+            skipped.insert(link_path, "file name cannot anchor a code link");
             dropped.insert(relative.clone());
             continue;
         }
@@ -2369,6 +2386,7 @@ pub fn scan_with_warnings(root: &Path, snapshot_id: &str) -> Result<(Value, Vec<
         }
         let text =
             fs::read_to_string(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+        module_inputs.insert(link_path, crate::sha256_hex(text.as_bytes()));
         let parsed = parse_source(&text, uses_tsx_grammar(relative)).ok();
         if parsed.is_none() {
             warnings.push(format!(
@@ -2376,6 +2394,9 @@ pub fn scan_with_warnings(root: &Path, snapshot_id: &str) -> Result<(Value, Vec<
             ));
         }
         let parse_partial = parsed.as_ref().map(|parsed| parsed.partial).unwrap_or(true);
+        if parse_partial {
+            partial_files.push(link_path);
+        }
         imports_by_file.insert(
             file.clone(),
             parsed
@@ -2448,7 +2469,7 @@ pub fn scan_with_warnings(root: &Path, snapshot_id: &str) -> Result<(Value, Vec<
         return Err(format!(
             "every discovered module was skipped ({}); no draft produced: {}",
             skipped.len(),
-            skipped.join("; ")
+            skipped.iter().map(|(path, reason)| format!("{path}: {reason}")).collect::<Vec<_>>().join("; ")
         ));
     }
 
@@ -2608,8 +2629,17 @@ pub fn scan_with_warnings(root: &Path, snapshot_id: &str) -> Result<(Value, Vec<
         node["pluginData"]["scan.unresolved"] = json!(stored);
     }
 
-    for skip in &skipped {
-        warnings.push(format!("scan: skipped {skip}"));
+    for (path, reason) in &skipped {
+        warnings.push(format!("scan: skipped {path}: {reason}"));
+    }
+    // Order by portable path and frame the path separately from the fixed-size hash.
+    let mut hasher = Sha256::new();
+    let scanned_modules = module_inputs.len();
+    partial_files.sort_unstable();
+    for (path, digest) in &module_inputs {
+        hasher.update((path.len() as u64).to_be_bytes());
+        hasher.update(path.as_bytes());
+        hasher.update(digest.as_bytes());
     }
     Ok((
         json!({
@@ -2619,6 +2649,15 @@ pub fn scan_with_warnings(root: &Path, snapshot_id: &str) -> Result<(Value, Vec<
                 "label": "Scanned draft — all links unconfirmed",
                 "nodes": nodes,
                 "edges": edges,
+                "scanCoverage": {
+                    "revisionBasis": "callerSuppliedSnapshotId",
+                    "moduleInputsSha256": format!("{:x}", hasher.finalize()),
+                    "moduleContentSha256": module_inputs,
+                    "discoveredModules": files.len(),
+                    "scannedModules": scanned_modules,
+                    "skippedFiles": skipped.into_iter().map(|(path, reason)| json!({"path": path, "reason": reason})).collect::<Vec<_>>(),
+                    "partialParseFiles": partial_files,
+                },
             }],
         }),
         warnings,

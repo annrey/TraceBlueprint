@@ -99,11 +99,11 @@ export function renderDetail() {
         const response = await fetch('/api/confirm-edge', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ snapshot, from, to, type }),
+          body: JSON.stringify({ snapshot, from, to, type, bundleSha256: state.bundleSha256 }),
         });
         if (!response.ok) {
-          const message = (await response.text()).trim();
-          throw new Error(message || `HTTP ${response.status}`);
+          const rejection = await response.json().catch(() => null);
+          throw new Error(rejection?.error || `HTTP ${response.status}`);
         }
         window.location.reload();
       } catch (error) {

@@ -1,4 +1,4 @@
-// Static package checks; these do not install or invoke the host plugin.
+// Static checks for the shared Agent Plugins package and Codex compatibility.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -11,6 +11,7 @@ const compatibility = json('.codex-plugin/plugin.json');
 const catalog = json('.agents/plugins/marketplace.json');
 const entry = catalog.plugins.find((p) => p.name === portable.name);
 assert.ok(entry, 'local catalog contains portable plugin');
+assert.equal(portable.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json');
 assert.equal(portable.name, compatibility.name);
 assert.equal(portable.version, compatibility.version);
 assert.equal(portable.extensions['com.openai'].requires_local_executor, true);
@@ -22,14 +23,16 @@ const skills = readdirSync(join(root, 'skills')).filter(name =>
   existsSync(join(root, 'skills', name, 'SKILL.md')));
 for (const name of ['preview-traceability', 'session-decision-trace']) {
   assert.ok(skills.includes(name), `missing shared skill: ${name}`);
+  const skill = readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8');
+  assert.ok(skill.startsWith(`---\nname: ${name}\ndescription: `), `invalid shared skill frontmatter: ${name}`);
 }
 for (const manifest of [portable, portable.extensions['com.openai'], compatibility]) {
   for (const key of ['hooks', 'mcpServers', 'apps', 'onboardingSkill']) {
     assert.ok(!(key in manifest), `unexpected automatic/connected component: ${key}`);
   }
 }
-for (const path of ['mcp.json', '.mcp.json', '.app.json', 'hooks/hooks.json']) {
+for (const path of ['mcp.json', '.mcp.json', '.app.json', 'hooks/hooks.json', 'plugin.yaml']) {
   assert.ok(!existsSync(join(root, path)), `unexpected bundled component: ${path}`);
 }
 assert.ok(existsSync(join(root, 'docs/codex-integration.md')));
-console.log('Codex skills-only package static checks passed (not host installation).');
+console.log('Shared Codex and Hermes skills-only package static checks passed.');

@@ -34,6 +34,52 @@ async function serve(bundle, extraEnv = {}) {
   return { url, kill: () => server.kill() };
 }
 
+// A second workbench may still be looking at the original bytes after a
+// different workbench confirms a link. Its stale write must leave them intact.
+{
+  const dir = mkdtempSync(join(tmpdir(), 'pt-confirm-parity-'));
+  const bundle = join(dir, 'confirm.bundle.json');
+  writeFileSync(bundle, JSON.stringify({schemaVersion: 1, versions: [{
+    id: 'v1', label: 'Review', nodes: ['a','b','c'].map(id => ({id, label:id, kind:'service'})),
+    edges: ['b','c'].map(to => ({from:'a',to,type:'calls',inferred:true})),
+  }]}));
+  const first = await serve(bundle);
+  const second = await serve(bundle);
+  const firstView = await fetch(first.url + '/api/bundle');
+  const initialDigest = firstView.headers.get('x-bundle-sha256');
+  await firstView.arrayBuffer();
+  const confirm = (server, to, bundleSha256) => fetch(server.url + '/api/confirm-edge', {
+    method: 'POST', headers: {'content-type':'application/json'},
+    body: JSON.stringify({snapshot:'v1',from:'a',to,type:'calls',bundleSha256}),
+  });
+  try {
+    assert.equal((await confirm(first, 'b', 'invalid digest')).status, 400);
+    const race = await Promise.all(['b', 'c'].map(to => confirm(first, to, initialDigest)));
+    assert.deepEqual(race.map(response => response.status).sort(), [200, 409]);
+    const committed = race.find(response => response.status === 200);
+    const lost = race[0] === committed ? 'c' : 'b';
+    const currentDigest = (await committed.json()).bundleSha256;
+    const written = readFileSync(bundle);
+    const firstReloaded = await fetch(first.url + '/api/bundle');
+    assert.deepEqual(Buffer.from(await firstReloaded.arrayBuffer()), written);
+    const stale = await confirm(second, lost, initialDigest);
+    assert.equal(stale.status, 409);
+    assert.deepEqual(readFileSync(bundle), written);
+    const refreshed = await fetch(second.url + '/api/bundle');
+    assert.equal(refreshed.headers.get('x-bundle-sha256'), currentDigest);
+    assert.deepEqual(Buffer.from(await refreshed.arrayBuffer()), written);
+    assert.equal((await confirm(second, lost, currentDigest)).status, 200);
+    const finalBytes = readFileSync(bundle);
+    assert(JSON.parse(finalBytes).versions[0].edges.every(edge => edge.confirmation.state === 'confirmed'));
+    const reopened = await serve(bundle);
+    try {
+      const response = await fetch(reopened.url + '/api/bundle');
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), finalBytes);
+    } finally { reopened.kill(); }
+  } finally { first.kill(); second.kill(); }
+  console.log('confirm edge: conflict preserves disk bytes, refresh and retry preserve both decisions after reopen.');
+}
+
 // --- path: CLI output and HTTP JSON are identical -------------------------
 {
   const { url, kill } = await serve(ordersBundle);

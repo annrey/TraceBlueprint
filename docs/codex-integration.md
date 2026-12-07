@@ -29,15 +29,38 @@ start a scan or grant access to any session.
    in a supported CLI, then install using the desktop plugin directory or
    `codex plugin add traceblueprint@traceblueprint-local`.
    See [OpenAI's local plugin documentation](https://developers.openai.com/plugins/build/plugins).
-3. In a new conversation explicitly invoke the `session-decision-trace` skill
+3. In a new conversation explicitly invoke the `traceblueprint:session-decision-trace` skill
    and provide a single selected local JSONL path, the installed executable,
    and a private new output pathname. Do not grant broad access to the session directory.
 
-This is a local/desktop skills package candidate, not a public-directory
-listing. An isolated macOS CLI install/list/remove cycle was exercised with Codex CLI
-0.174.0-alpha.17; normal desktop conversation invocation in each host
-remains a separate acceptance step. Host sandbox or configuration restrictions
-may block local execution; do not bypass them.
+Codex uses a local marketplace for this package. The shared skills need a
+local executor and the same trusted TraceBlueprint build you would use from
+the terminal.
+
+## Install in Hermes Agent
+
+Use a Hermes release that supports [Portable Agent Plugins v1](https://hermesagent.com/docs/developer-guide/plugins/#portable-agent-plugins-v1-packages).
+Set `TRACEBLUEPRINT_REV` to the full Git commit SHA of the revision you want
+to install, then run:
+
+```sh
+hermes plugins install annrey/TraceBlueprint --ref "$TRACEBLUEPRINT_REV" --no-enable
+hermes plugins enable traceblueprint
+hermes plugins list --plain --no-bundled
+```
+
+For a local checkout, copy the clean package directory into the active
+Hermes profile's `plugins/traceblueprint/` directory and then run the same
+enable and list commands. Keep `plugin.json`, `skills/`, `docs/`, and
+`agents/` together so the skills' relative references resolve.
+
+In a new session, ask Hermes to load `traceblueprint:preview-traceability`
+with `skill_view`, and supply the selected bundle and local executable.
+For a user-selected **Codex** JSONL export, use
+`traceblueprint:session-decision-trace` and provide one input file and a
+private new output path. The decision-map CLI accepts Codex JSONL. Plugin
+activation registers skills only. Hermes can open them without starting a
+scan, loading transcripts, or running an executable.
 
 ## Direct CLI use
 
@@ -66,7 +89,12 @@ session bundles. Never pass a directory or automatically search session history.
 
 The selected file may be incomplete. The map exposes candidate decisions
 from recorded user turns (where present), recorded actions and observed
-result markers. Only the latest preceding user request inside an explicit turn
+result markers. Mixed Codex rollouts can contain both user events and
+user-role response items. Matching visible text and attachment-only messages
+are paired within each turn. The map records attachment-only requests
+without retaining the media, references, or paths. Recognized injected
+context is omitted.
+Only the latest preceding user request inside an explicit turn
 is suggested as a candidate association. The importer does not classify semantic
 approval, link to a specific code symbol or commit, or copy private artifact paths;
 explicit file-change entries contribute a count and source line instead. An
@@ -86,9 +114,7 @@ different session happened elsewhere.
 | OpenCode | Existing transcript importer | Explicit selected export/run file |
 | Claude Code | Existing transcript importer | Explicit selected transcript file |
 | Devin | Existing transcript importer | Explicit selected session export |
-| Hermes | Future host adaptation | Not a supported decision-map importer here |
+| Hermes | Shared portable skills-only plugin | Selected traceability bundles and Codex exports through the same local CLI |
 
 The existing [agent transcript integration](agent-integration.md) describes
-the separate import report contract. Other tools can use the shared skill
-instructions where supported and the same local executable, but a common
-repository is not a claim that every host has a working plugin.
+the separate import report contract.

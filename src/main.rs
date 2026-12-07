@@ -627,6 +627,10 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
+fn lowercase_sha256(digest: &str) -> bool {
+    digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Version {
@@ -635,6 +639,14 @@ struct Version {
     nodes: Vec<Node>,
     edges: Vec<Edge>,
     capture: Option<capture::Capture>,
+    scan_coverage: Option<ScanCoverage>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ScanCoverage {
+    #[serde(default)]
+    module_content_sha256: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -993,6 +1005,13 @@ fn validate_bundle(bytes: &[u8]) -> Result<(Bundle, SchemaAssessment), String> {
             return Err(format!("duplicate version id: {}", version.id));
         }
         let nodes = node_kinds(version)?;
+        if let Some(coverage) = &version.scan_coverage {
+            for (path, digest) in &coverage.module_content_sha256 {
+                if !safe_source_relative_path(path) || !lowercase_sha256(digest) {
+                    return Err(format!("version {} has an invalid scan module path or SHA-256", version.id));
+                }
+            }
+        }
         for node in &version.nodes {
             validate_node_channels(&version.id, node, &version_ids_all)?;
         }
@@ -1029,6 +1048,7 @@ fn resolve_source_reference(
     source_dir: &CapDir,
     source_revision: Option<&str>,
     link: &CodeLink,
+    content_sha256: Option<&str>,
 ) -> (&'static str, Option<String>) {
     if let Some(revision) = source_revision {
         if link.revision.as_deref() != Some(revision) {
@@ -1091,6 +1111,9 @@ fn resolve_source_reference(
     if text.len() as u64 > MAX_BUNDLE_BYTES {
         return ("missingSource", Some("source file exceeded the readable ceiling".into()));
     }
+    if content_sha256.is_some_and(|digest| digest != sha256_hex(text.as_bytes())) {
+        return ("contentMismatch", Some("source bytes differ from the recorded code link digest".into()));
+    }
     match scan::lookup_source_symbol(&text, &link.path, &link.symbol, link.language.as_deref()) {
         scan::SourceSymbolLookup::Found => ("resolved", None),
         scan::SourceSymbolLookup::NotFound => (
@@ -1121,6 +1144,7 @@ fn source_resolution_report(
         ("total", 0),
         ("resolved", 0),
         ("staleRevision", 0),
+        ("contentMismatch", 0),
         ("missingSource", 0),
         ("symbolNotFound", 0),
         ("ambiguousSymbol", 0),
@@ -1148,8 +1172,11 @@ fn source_resolution_report(
         for node in &version.nodes {
             for link in node.code_links.as_deref().unwrap_or(&[]) {
                 *counts.get_mut("total").expect("total count exists") += 1;
+                let content_sha256 = version.scan_coverage.as_ref()
+                    .and_then(|coverage| coverage.module_content_sha256.get(&link.path))
+                    .map(String::as_str);
                 let (status, reason) = if let Some(source_dir) = source_dir.as_ref() {
-                    resolve_source_reference(source_dir, source_revision, link)
+                    resolve_source_reference(source_dir, source_revision, link, content_sha256)
                 } else {
                     ("notChecked", Some("source root not supplied".into()))
                 };
@@ -1164,6 +1191,9 @@ fn source_resolution_report(
                     });
                     if let Some(revision) = &link.revision {
                         reference["revision"] = serde_json::json!(revision);
+                    }
+                    if let Some(digest) = content_sha256 {
+                        reference["contentSha256"] = serde_json::json!(digest);
                     }
                     if let Some(reason) = reason {
                         reference["reason"] = serde_json::json!(reason);
@@ -1193,7 +1223,7 @@ fn source_resolution_report(
         "counts": counts,
         "references": references,
         "referencesOmitted": omitted,
-        "scope": "Syntactic source presence in the explicitly selected root only; the selected revision is caller-supplied and not independently verified; source authenticity, execution, behavior, and causality are not verified.",
+        "scope": "Checks symbol presence and recorded source byte digests within the selected root. Revision labels are caller-supplied. Source authenticity, execution, behavior, and causality are outside this check.",
     });
     if let Some(root) = source_root {
         report["root"] = serde_json::json!(root.display().to_string());
@@ -1398,8 +1428,7 @@ fn validate_edge(
                 }
             }
         }
-        if candidate.input_digest.len() != 64
-            || !candidate.input_digest.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        if !lowercase_sha256(&candidate.input_digest)
         {
             return Err(format!("version {version_id} edge {index} mappingCandidate.inputDigest must be a lowercase sha256 hex digest"));
         }
@@ -2314,7 +2343,7 @@ fn review_with_comparison<'a>(
 
 /// `confirm` edits the bundle file in place as a JSON value tree, so
 /// hand-authored formatting of untouched content and unknown fields survive.
-/// The command never writes anything but the bundle it was given.
+/// Coordinate bundle writes with the workbench and scan append.
 fn confirm_command(args: &[std::ffi::OsString]) -> Result<Value, CliError> {
     let strs: Vec<&str> = args.iter().filter_map(|a| a.to_str()).collect();
     let (path, snapshot, from, to, relation, all) = match strs.as_slice() {
@@ -2327,8 +2356,9 @@ fn confirm_command(args: &[std::ffi::OsString]) -> Result<Value, CliError> {
         }
         _ => return Err(usage_error()),
     };
-    let bundle_path = Path::new(path);
-    let bytes = read_bundle_cli(bundle_path)?;
+    let bundle_path = fs::canonicalize(path).map_err(input_unreadable)?;
+    let _lock = lock_bundle_file(&bundle_path).map_err(write_failed)?;
+    let bytes = read_bundle_cli(&bundle_path)?;
     let mut bundle: Value = serde_json::from_slice(&bytes)?;
     let changed = confirm::confirm_edges(
         &mut bundle,
@@ -2351,44 +2381,7 @@ fn confirm_command(args: &[std::ffi::OsString]) -> Result<Value, CliError> {
             )
             .into());
         }
-        // Write through the canonical path so a bundle reached through a
-        // symlink is replaced at its target — the link itself must survive.
-        let target = fs::canonicalize(bundle_path).unwrap_or_else(|_| bundle_path.to_path_buf());
-        // Write-then-rename: a failed write must never truncate the only
-        // copy of the bundle. Permissions carry over — replacing a 0600
-        // bundle with a umask-default file would widen its readership.
-        let tmp = target.with_extension(format!("confirm-{}-tmp", std::process::id()));
-        // Creation is separate from the rest: if create_new fails because
-        // the path already exists, that file is not ours and must survive.
-        let created = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp);
-        let mut file = created.map_err(write_failed)?;
-        let result = (|| -> io::Result<()> {
-            // Restrict before any content lands: the temp copy holds private
-            // bundle bytes and must never be wider than the original.
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
-            }
-            std::io::Write::write_all(&mut file, written.as_bytes())?;
-            drop(file);
-            if let Ok(metadata) = fs::metadata(&target) {
-                let _ = fs::set_permissions(&tmp, metadata.permissions());
-            }
-            fs::rename(&tmp, &target)?;
-            Ok(())
-        })();
-        if result.is_err() {
-            // A failed write must not litter the directory with stale copies
-            // that a later retry under a different process id cannot see.
-            // Only files this command created are removed — never one that
-            // already existed at the temp path.
-            let _ = fs::remove_file(&tmp);
-        }
-        result.map_err(write_failed)?;
+        write_file_atomic(&bundle_path, written.as_bytes()).map_err(write_failed)?;
     }
     Ok(serde_json::json!({
         "status": if changed > 0 { "confirmed" } else { "noChange" },
@@ -2417,7 +2410,12 @@ fn write_new_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 fn write_file_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let tmp = target.with_extension(format!("write-{}-tmp", std::process::id()));
+    publish_file_atomic(&target, bytes, false)
+}
+
+fn publish_file_atomic(target: &Path, bytes: &[u8], new: bool) -> io::Result<()> {
+    let key = sha256_hex(target.as_os_str().as_encoded_bytes());
+    let tmp = target.with_file_name(format!(".traceblueprint-{key}-{}.tmp", std::process::id()));
     let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
     let result = (|| -> io::Result<()> {
         #[cfg(unix)]
@@ -2427,14 +2425,28 @@ fn write_file_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
         }
         std::io::Write::write_all(&mut file, bytes)?;
         drop(file);
-        if let Ok(metadata) = fs::metadata(&target) {
+        if new {
+            // Publish the complete file without replacing an existing path.
+            return fs::hard_link(&tmp, target);
+        }
+        if let Ok(metadata) = fs::metadata(target) {
             let _ = fs::set_permissions(&tmp, metadata.permissions());
         }
-        fs::rename(&tmp, &target)?;
+        fs::rename(&tmp, target)?;
         Ok(())
     })();
-    if result.is_err() { let _ = fs::remove_file(&tmp); }
+    if new || result.is_err() { let _ = fs::remove_file(&tmp); }
     result
+}
+
+// Lock a stable sibling so replacing the bundle cannot invalidate the lock.
+// All bundle writers pass the canonical path, including after symlink resolution.
+fn lock_bundle_file(target: &Path) -> io::Result<fs::File> {
+    let key = sha256_hex(target.as_os_str().as_encoded_bytes());
+    let path = target.with_file_name(format!(".traceblueprint-{key}.lock"));
+    let lock = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
+    lock.lock()?;
+    Ok(lock)
 }
 
 fn check_mapping_proof_command(args: &[std::ffi::OsString]) -> Result<Value, CliError> {
@@ -2693,26 +2705,41 @@ fn run_batch_command(args: &[std::ffi::OsString]) -> Result<CliSuccess, CliError
             "unavailable",
             "Built-in model downloads and inference have been removed. Use Codex explicitly for AI assistance; local scan and review do not require a model.",
         )),
-        "scan" if args.len() == 2 || args.len() == 3 || args.len() == 5 => {
+        "scan" if args.len() >= 2 => {
             let root = PathBuf::from(&args[1]);
-            let into = if args.len() == 5 {
-                if args[3].to_str() != Some("--into") {
-                    return Err(usage_error());
-                }
-                Some(PathBuf::from(&args[4]))
-            } else {
-                None
+            let (snapshot, into) = match &args[2..] {
+                [] => (None, None),
+                [id] if id != "--into" => (Some(id), None),
+                [flag, path] if flag == "--into" => (None, Some(Path::new(path))),
+                [id, flag, path] if flag == "--into" => (Some(id), Some(Path::new(path))),
+                _ => return Err(usage_error()),
             };
-            let snapshot = if args.len() >= 3 {
-                args[2].to_str().ok_or_else(|| invalid_input("snapshot id must be valid UTF-8"))?
-            } else {
-                "scan"
-            };
+            let snapshot = snapshot.map(|id| id.to_str().ok_or_else(|| invalid_input("snapshot id must be valid UTF-8")))
+                .transpose()?.unwrap_or("scan");
             let (scanned, warnings) = scan::scan_with_warnings(&root, snapshot).map_err(classified_operation_error)?;
-            let (result, warnings) = if let Some(path) = into.as_deref() {
-                let bytes = read_bundle_cli(path)?;
-                validate(&bytes).map_err(|error| invalid_bundle(format!("invalid project bundle: {error}")))?;
-                let mut bundle: Value = serde_json::from_slice(&bytes).map_err(|error| invalid_bundle(error.to_string()))?;
+            let (result, warnings) = if let Some(path) = into {
+                let target = match fs::canonicalize(path) {
+                    Ok(target) => target,
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                        let name = path.file_name().ok_or_else(|| invalid_input("bundle output needs a file name"))?;
+                        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+                        fs::canonicalize(parent).map_err(write_failed)?.join(name)
+                    }
+                    Err(error) => return Err(input_unreadable(error)),
+                };
+                let _lock = lock_bundle_file(&target).map_err(write_failed)?;
+                let (status, mut bundle) = match fs::symlink_metadata(&target) {
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => (
+                        "created",
+                        serde_json::json!({"schemaVersion": CURRENT_BUNDLE_SCHEMA_VERSION, "versions": []}),
+                    ),
+                    Err(error) => return Err(input_unreadable(error)),
+                    Ok(_) => {
+                        let bytes = read_bundle_cli(&target)?;
+                        validate(&bytes).map_err(|error| invalid_bundle(format!("invalid project bundle: {error}")))?;
+                        ("appended", serde_json::from_slice(&bytes).map_err(|error| invalid_bundle(error.to_string()))?)
+                    }
+                };
                 let report = scan::append_scanned_snapshot(&mut bundle, &scanned).map_err(|error| {
                     if error.starts_with("conflict:") {
                         cli_error("conflict", error.trim_start_matches("conflict: ").to_string())
@@ -2721,10 +2748,13 @@ fn run_batch_command(args: &[std::ffi::OsString]) -> Result<CliSuccess, CliError
                     }
                 })?;
                 let written = serde_json::to_vec_pretty(&bundle)?;
+                if written.len() as u64 > MAX_BUNDLE_BYTES {
+                    return Err(cli_error("input_too_large", "iterated bundle would exceed the readable limit"));
+                }
                 validate(&written).map_err(|error| operation_failed(format!("iterated bundle is invalid: {error}")))?;
-                write_file_atomic(path, &written).map_err(write_failed)?;
+                publish_file_atomic(&target, &written, status == "created").map_err(write_failed)?;
                 (serde_json::json!({
-                    "status": "appended",
+                    "status": status,
                     "outputPath": path.display().to_string(),
                     "snapshot": snapshot,
                     "previousSnapshot": report.previous_snapshot,
@@ -2865,6 +2895,7 @@ fn confirm_loaded_edge(bytes: &[u8], snapshot: &str, from: &str, to: &str, relat
 }
 
 async fn confirm_edge(State(state): State<ServerState>, headers: axum::http::HeaderMap, body: Bytes) -> impl IntoResponse {
+    use axum::http::StatusCode;
     let json_type = headers
         .get(axum::http::header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
@@ -2894,51 +2925,51 @@ async fn confirm_edge(State(state): State<ServerState>, headers: axum::http::Hea
         )
             .into_response();
     };
-    let (path, previous, bytes) = {
-        let live = state.read_live();
-        let Some(path) = live.path.clone() else {
-            return (
-                axum::http::StatusCode::FORBIDDEN,
-                serde_json::json!({"status":"rejected","error":"the built-in demo bundle cannot be confirmed from the browser"}).to_string(),
-            )
-                .into_response();
-        };
-        (path, live.sha256.clone(), live.bytes.to_vec())
-    };
-    let written = match confirm_loaded_edge(&bytes, &snapshot, &from, &to, &relation) {
-        Ok(written) => written,
-        Err(error) => {
-            return (
-                axum::http::StatusCode::CONFLICT,
-                serde_json::json!({"status":"rejected","error":error}).to_string(),
-            )
-                .into_response();
-        }
-    };
-    if let Err(error) = write_file_atomic(&path, &written) {
-        return (
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-            serde_json::json!({"status":"rejected","error":error.to_string()}).to_string(),
-        )
-            .into_response();
-    }
-    let sha256 = sha256_hex(&written);
+    let expected = field("bundleSha256");
+    if request.get("bundleSha256").is_some() && !expected.as_ref().is_some_and(|digest|
+        digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit()))
     {
+        return (
+            StatusCode::BAD_REQUEST,
+            axum::Json(serde_json::json!({"status":"rejected","error":"bundleSha256 must be a 64-character hex digest"})),
+        ).into_response();
+    }
+    let result = tokio::task::spawn_blocking(move || {
+        let io_error = |error: io::Error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
         let mut live = state.read_live();
-        if live.sha256 != previous {
-            return (
-                axum::http::StatusCode::CONFLICT,
-                serde_json::json!({"status":"rejected","error":"the served bundle changed while this link was being confirmed"}).to_string(),
-            )
-                .into_response();
+        let path = live.path.as_ref().ok_or_else(|| (
+            StatusCode::FORBIDDEN,
+            "the built-in demo bundle cannot be confirmed from the browser".to_owned(),
+        ))?;
+        let path = fs::canonicalize(path).map_err(io_error)?;
+        let _lock = lock_bundle_file(&path).map_err(io_error)?;
+        let disk = read_bundle(&path).map_err(io_error)?;
+        let conflict = || (
+            StatusCode::CONFLICT,
+            "the served bundle changed. Reload the workbench and review the link again.".to_owned(),
+        );
+        if disk.as_slice() != live.bytes.as_ref() {
+            // Refresh only from valid bytes and let the reviewer see that revision.
+            if let Ok((bundle, _)) = validate_bundle(&disk) {
+                live.sha256 = sha256_hex(&disk);
+                live.bytes = Bytes::from(disk);
+                live.bundle = Arc::new(bundle);
+            }
+            return Err(conflict());
         }
+        if expected.as_ref().is_some_and(|digest| !digest.eq_ignore_ascii_case(&live.sha256)) {
+            return Err(conflict());
+        }
+        let written = confirm_loaded_edge(&disk, &snapshot, &from, &to, &relation)
+            .map_err(|error| (StatusCode::CONFLICT, error))?;
+        if written.len() as u64 > MAX_BUNDLE_BYTES {
+            return Err((StatusCode::PAYLOAD_TOO_LARGE, "confirmed bundle would exceed the readable limit".to_owned()));
+        }
+        write_file_atomic(&path, &written).map_err(io_error)?;
+        let previous = std::mem::replace(&mut live.sha256, sha256_hex(&written));
         live.bundle = Arc::new(serde_json::from_slice(&written).expect("confirmed bundle was validated"));
         live.bytes = Bytes::from(written);
-        live.sha256 = sha256.clone();
-    }
-    (
-        axum::http::StatusCode::OK,
-        serde_json::json!({
+        Ok(serde_json::json!({
             "status": "confirmed",
             "snapshot": snapshot,
             "from": from,
@@ -2946,12 +2977,17 @@ async fn confirm_edge(State(state): State<ServerState>, headers: axum::http::Hea
             "type": relation,
             "edgesConfirmed": 1,
             "previousSha256": previous,
-            "bundleSha256": sha256,
+            "bundleSha256": live.sha256,
             "scope": "One edge was confirmed in the served file. The inferred origin is unchanged. A finding saved earlier stays bound to the bytes it was exported against.",
-        })
-        .to_string(),
-    )
-        .into_response()
+        }))
+    }).await;
+    let result = result.unwrap_or_else(|error| Err((StatusCode::INTERNAL_SERVER_ERROR, error.to_string())));
+    match result {
+        Ok(value) => (StatusCode::OK, axum::Json(value)).into_response(),
+        Err((status, error)) => (
+            status, axum::Json(serde_json::json!({"status":"rejected","error":error})),
+        ).into_response(),
+    }
 }
 
 fn board_file(state: &ServerState, store_root: &Path, digest: &str) -> Result<PathBuf, BundleSelectionError> {
