@@ -6,6 +6,10 @@ Determine why it is here, when it was modified, and the basis for that change. T
 
 La première démo est un prototype synthétique d'assemblage. Pas de vraies conversations, pas de journaux externes, pas d'identifiants, pas de données personnelles.
 
+## Version
+
+Package version **0.1.0** ([changelog](CHANGELOG.md), [release notes](docs/release-notes/0.1.0.md)). This is not a v1.0 release. The bundle schema version `"1.0.0"` is not the package version. The v1.0 gates remain in [the RPD](docs/rpd.md#v10-release-criteria).
+
 ## Features · Fonctions
 
 - **3D d'abord, 2D à côté.** The opening view is 3D Space. The product prototype starts folded so the spheres stay reachable; expand it from its header. The **3D / 2D** switch keeps the snapshot and the object id. Design, Prototype, and Inspect are modes of that board. 3D Context, Flow, and Project Map stay under More.
@@ -104,7 +108,7 @@ cargo build --release --locked
 scripts/archive-portable.sh
 ```
 
-The script checks the archive checksum and runs the launch and handoff tests on the extracted package before putting the archive and checksum in `target/portable/`. For an unpacked development package, use `scripts/package-portable.sh`.
+The script checks the archive checksum and runs the launch and handoff tests on the extracted package before putting the archive and checksum in `target/portable/`. For an unpacked development package, use `scripts/package-portable.sh`. That unpacked directory is the pinned package version. It is not a signed release, it does not apply a git tag, and it is not a v1.0 release.
 
 ## Try the trace
 
