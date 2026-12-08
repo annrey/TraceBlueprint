@@ -2,7 +2,7 @@
 // Contract test for the versioned CLI output envelope. Fixtures are synthetic.
 import { execFileSync, spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -128,6 +128,63 @@ function finding(objectId, bundleDigest = digest) {
   writeFileSync(panel, text + '\n// change without removing the anchor');
   assert.equal(validation().counts.contentMismatch, 1);
   assert.notEqual(scan('review-label').versions[0].scanCoverage.moduleInputsSha256, original.versions[0].scanCoverage.moduleInputsSha256);
+}
+
+{
+  const dir = mkdtempSync(join(tmpdir(), 'pt-cli-bundle-precision-'));
+  try {
+    const bundle = join(dir, 'review.json');
+    const source = join(dir, 'src');
+    mkdirSync(source);
+    writeFileSync(join(source, 'a.ts'), 'export const a = 1;');
+    const original = version => `{
+      "schemaVersion": "${version}",
+      "versions": [{
+        "id": "v1", "label": "Review",
+        "extraCounter": 18446744073709551617,
+        "extraDecimal": 0.12345678901234567890123456789,
+        "extraExponent": 1e10000,
+        "extraObject": {"$serde_json::private::Number": "123"},
+        "nodes": [{"id": "a", "label": "A", "kind": "service"}, {"id": "b", "label": "B", "kind": "service"}],
+        "edges": [{"from": "a", "to": "b", "type": "calls", "inferred": true, "confirm\\u0061tion": {"state": "unresolved", "note": "Check A"}}]
+      }]
+    }`;
+    const checkNumbers = operation => {
+      const text = readFileSync(bundle, 'utf8');
+      // Parsing as JavaScript numbers would round both the actual and expected values.
+      assert.match(text, /"extraCounter":\s*18446744073709551617\s*[,}]/, operation);
+      assert.match(text, /"extraDecimal":\s*0\.12345678901234567890123456789\s*[,}]/, operation);
+      assert.match(text, /"extraExponent":\s*1e10000\s*[,}]/, operation);
+      const parsed = JSON.parse(text);
+      assert.deepEqual(parsed.versions[0].extraObject, {'$serde_json::private::Number': '123'}, operation);
+      return parsed;
+    };
+    const confirm = ['confirm', bundle, 'v1', 'a', 'b', '--type', 'calls'];
+    const append = ['scan', source, 'v2', '--into', bundle];
+    writeFileSync(bundle, original('2.0.0'));
+    for (const args of [confirm, append]) {
+      failure(args, 'invalid_bundle');
+      assert.equal(readFileSync(bundle, 'utf8'), original('2.0.0'));
+    }
+    const initial = original('1.1.0');
+    writeFileSync(bundle, initial);
+    assert.equal(envelope(['validate', bundle]).result.schema.compatibility, 'compatible-newer');
+    assert.equal(envelope(confirm).result.status, 'confirmed');
+    assert.deepEqual(checkNumbers('CLI confirm').versions[0].edges[0].confirmation, {
+      state: 'confirmed', note: 'Check A', sinceVersion: 'v1',
+    });
+    const confirmed = readFileSync(bundle, 'utf8');
+    assert.equal(envelope(confirm).result.status, 'noChange');
+    assert.equal(readFileSync(bundle, 'utf8'), confirmed);
+    writeFileSync(bundle, initial);
+    assert.equal(envelope(append).result.status, 'appended');
+    const updated = checkNumbers('scan append');
+    assert(readFileSync(bundle, 'utf8').startsWith(initial.slice(0, initial.lastIndexOf(']')) + ','));
+    assert.deepEqual(updated.versions.map(version => version.id), ['v1', 'v2']);
+    assert.equal(updated.versions[0].edges[0].inferred, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 {

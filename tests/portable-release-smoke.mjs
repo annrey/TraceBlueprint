@@ -12,6 +12,12 @@ assert(existsSync(join(packageDir, 'preview-provenance')), `missing packaged bin
 assert(existsSync(join(packageDir, 'web/dist/index.html')), `missing packaged web assets in ${packageDir}`);
 assert(existsSync(join(packageDir, 'examples/demo.bundle.json')), `missing packaged demo bundle in ${packageDir}`);
 assert(existsSync(join(packageDir, 'examples/demo.finding.json')), `missing packaged demo finding in ${packageDir}`);
+assert.deepEqual(readFileSync(join(packageDir, 'LICENSE')), readFileSync(new URL('../LICENSE', import.meta.url)));
+const notices = readFileSync(join(packageDir, 'THIRD-PARTY-NOTICES.txt'), 'utf8');
+assert.match(notices, /^Cargo: tree-sitter-typescript .+ \(MIT\)$/m);
+assert.match(notices, /^npm: three .+ \(MIT\)$/m);
+assert.match(notices, /^npm: elkjs .+ \(EPL-2\.0 OR GPL-3\.0-or-later\)$/m);
+assert(existsSync(join(packageDir, 'RELEASE-NOTES.md')), `missing release notes in ${packageDir}`);
 
 const cleanupDirs = [];
 function tempDir(prefix) {

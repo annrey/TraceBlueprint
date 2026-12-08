@@ -910,7 +910,8 @@ fn json_string_end(bytes: &[u8], start: usize) -> Result<usize, String> {
 }
 
 fn json_value_end(bytes: &[u8], start: usize) -> Result<usize, String> {
-    let mut stream = serde_json::Deserializer::from_slice(&bytes[start..]).into_iter::<Value>();
+    let mut stream = serde_json::Deserializer::from_slice(&bytes[start..])
+        .into_iter::<serde::de::IgnoredAny>();
     match stream.next() {
         Some(Ok(_)) => Ok(start + stream.byte_offset()),
         Some(Err(error)) => Err(format!("invalid bundle: {error}")),
@@ -918,16 +919,19 @@ fn json_value_end(bytes: &[u8], start: usize) -> Result<usize, String> {
     }
 }
 
-fn root_schema_version_value_span(bytes: &[u8]) -> Result<(usize, usize), String> {
-    let mut index = skip_json_whitespace(bytes, 0);
+// Locate edits in the validated document without decoding its unknown fields.
+type JsonSpan = std::ops::Range<usize>;
+
+fn json_field_span(bytes: &[u8], start: usize, field: &str) -> Result<Option<JsonSpan>, String> {
+    let mut index = skip_json_whitespace(bytes, start);
     if bytes.get(index) != Some(&b'{') {
-        return Err("invalid bundle: root must be an object".into());
+        return Err("invalid bundle: expected an object".into());
     }
     index += 1;
     loop {
         index = skip_json_whitespace(bytes, index);
         if bytes.get(index) == Some(&b'}') {
-            return Err("invalid bundle: missing schemaVersion".into());
+            return Ok(None);
         }
         let key_start = index;
         let key_end = json_string_end(bytes, key_start)?;
@@ -939,16 +943,39 @@ fn root_schema_version_value_span(bytes: &[u8]) -> Result<(usize, usize), String
         }
         let value_start = skip_json_whitespace(bytes, index + 1);
         let value_end = json_value_end(bytes, value_start)?;
-        if key == "schemaVersion" {
-            return Ok((value_start, value_end));
+        if key == field {
+            return Ok(Some(value_start..value_end));
         }
         index = skip_json_whitespace(bytes, value_end);
         match bytes.get(index) {
             Some(b',') => index += 1,
-            Some(b'}') => return Err("invalid bundle: missing schemaVersion".into()),
+            Some(b'}') => return Ok(None),
             _ => return Err("invalid bundle: expected object separator".into()),
         }
     }
+}
+
+fn json_required_field(bytes: &[u8], start: usize, field: &str) -> Result<JsonSpan, String> {
+    json_field_span(bytes, start, field)?.ok_or_else(|| format!("invalid bundle: missing {field}"))
+}
+
+fn json_array_items(bytes: &[u8], start: usize) -> Result<Vec<JsonSpan>, String> {
+    if bytes.get(start) != Some(&b'[') {
+        return Err("invalid bundle: expected an array".into());
+    }
+    let mut items = Vec::new();
+    let mut index = skip_json_whitespace(bytes, start + 1);
+    while bytes.get(index) != Some(&b']') {
+        let end = json_value_end(bytes, index)?;
+        items.push(index..end);
+        index = skip_json_whitespace(bytes, end);
+        match bytes.get(index) {
+            Some(b',') => index = skip_json_whitespace(bytes, index + 1),
+            Some(b']') => break,
+            _ => return Err("invalid bundle: expected array separator".into()),
+        }
+    }
+    Ok(items)
 }
 
 fn ensure_migrated_size_readable(input_len: usize) -> Result<(), String> {
@@ -966,8 +993,8 @@ fn ensure_migrated_size_readable(input_len: usize) -> Result<(), String> {
 fn migrate_bundle_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
     findings::reject_duplicate_object_keys(bytes).map_err(|error| format!("invalid bundle: {error}"))?;
     validate(bytes).map_err(|error| format!("invalid bundle: {error}"))?;
-    let schema_version: Value = serde_json::from_slice(bytes).map_err(|error| format!("invalid bundle: {error}"))?;
-    let schema_version = schema_version.get("schemaVersion").cloned().ok_or("invalid bundle: missing schemaVersion")?;
+    let schema_span = json_required_field(bytes, 0, "schemaVersion")?;
+    let schema_version: Value = serde_json::from_slice(&bytes[schema_span.clone()]).map_err(|error| format!("invalid bundle: {error}"))?;
     if schema_version.as_u64() != Some(1) {
         if schema_version.is_string() {
             return Err("bundle schemaVersion is already semver; migration is only needed for legacy integer 1".into());
@@ -975,12 +1002,11 @@ fn migrate_bundle_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
         return Err("invalid bundle: unsupported schemaVersion".into());
     }
     ensure_migrated_size_readable(bytes.len())?;
-    let (start, end) = root_schema_version_value_span(bytes)?;
     let replacement = format!("\"{CURRENT_BUNDLE_SCHEMA_VERSION}\"");
     let mut migrated = Vec::with_capacity(bytes.len() + replacement.len());
-    migrated.extend_from_slice(&bytes[..start]);
+    migrated.extend_from_slice(&bytes[..schema_span.start]);
     migrated.extend_from_slice(replacement.as_bytes());
-    migrated.extend_from_slice(&bytes[end..]);
+    migrated.extend_from_slice(&bytes[schema_span.end..]);
     validate(&migrated).map_err(|error| format!("migration produced an invalid bundle: {error}"))?;
     Ok(migrated)
 }
@@ -2341,8 +2367,53 @@ fn review_with_comparison<'a>(
     })
 }
 
-/// `confirm` edits the bundle file in place as a JSON value tree, so
-/// hand-authored formatting of untouched content and unknown fields survive.
+// Use the typed graph to decide which confirmations change. Patch only those
+// fields in the original document, leaving other fields byte-for-byte intact.
+fn confirm_bundle_bytes(
+    bytes: &[u8],
+    snapshot: &str,
+    from: Option<&str>,
+    to: Option<&str>,
+    relation: Option<&str>,
+    all: bool,
+) -> Result<(usize, Vec<u8>), String> {
+    let (bundle, _) = validate_bundle(bytes)?;
+    let snapshot_index = bundle.versions.iter().position(|version| version.id == snapshot)
+        .ok_or_else(|| format!("no snapshot {snapshot} in this bundle"))?;
+    let mut projected = serde_json::json!({"versions": [{
+        "id": snapshot, "edges": &bundle.versions[snapshot_index].edges,
+    }]});
+    let changed = confirm::confirm_edges(&mut projected, snapshot, from, to, relation, all)?;
+    if changed.is_empty() {
+        return Ok((0, Vec::new()));
+    }
+
+    let versions = json_required_field(bytes, 0, "versions")?;
+    let snapshot_span = &json_array_items(bytes, versions.start)?[snapshot_index];
+    let edges = json_required_field(bytes, snapshot_span.start, "edges")?;
+    let edge_spans = json_array_items(bytes, edges.start)?;
+
+    let mut written = Vec::with_capacity(bytes.len());
+    let mut copied = 0;
+    for &index in &changed {
+        let edge = &edge_spans[index];
+        if let Some(field) = json_field_span(bytes, edge.start, "confirmation")? {
+            written.extend_from_slice(&bytes[copied..field.start]);
+            copied = field.end;
+        } else {
+            let closing_brace = edge.end - 1;
+            written.extend_from_slice(&bytes[copied..closing_brace]);
+            // The validated edge has from, to, and type fields.
+            written.extend_from_slice(br#", "confirmation": "#);
+            copied = closing_brace;
+        }
+        serde_json::to_writer(&mut written, &projected["versions"][0]["edges"][index]["confirmation"])
+            .map_err(|error| error.to_string())?;
+    }
+    written.extend_from_slice(&bytes[copied..]);
+    Ok((changed.len(), written))
+}
+
 /// Coordinate bundle writes with the workbench and scan append.
 fn confirm_command(args: &[std::ffi::OsString]) -> Result<Value, CliError> {
     let strs: Vec<&str> = args.iter().filter_map(|a| a.to_str()).collect();
@@ -2359,9 +2430,8 @@ fn confirm_command(args: &[std::ffi::OsString]) -> Result<Value, CliError> {
     let bundle_path = fs::canonicalize(path).map_err(input_unreadable)?;
     let _lock = lock_bundle_file(&bundle_path).map_err(write_failed)?;
     let bytes = read_bundle_cli(&bundle_path)?;
-    let mut bundle: Value = serde_json::from_slice(&bytes)?;
-    let changed = confirm::confirm_edges(
-        &mut bundle,
+    let (changed, written) = confirm_bundle_bytes(
+        &bytes,
         snapshot,
         from.copied(),
         to.copied(),
@@ -2370,7 +2440,6 @@ fn confirm_command(args: &[std::ffi::OsString]) -> Result<Value, CliError> {
     )
     .map_err(io::Error::other)?;
     if changed > 0 {
-        let written = serde_json::to_string_pretty(&bundle)?;
         if written.len() as u64 > MAX_BUNDLE_BYTES {
             return Err(io::Error::new(
                 io::ErrorKind::FileTooLarge,
@@ -2381,7 +2450,8 @@ fn confirm_command(args: &[std::ffi::OsString]) -> Result<Value, CliError> {
             )
             .into());
         }
-        write_file_atomic(&bundle_path, written.as_bytes()).map_err(write_failed)?;
+        validate(&written).map_err(|error| operation_failed(format!("confirmed bundle is invalid: {error}")))?;
+        write_file_atomic(&bundle_path, &written).map_err(write_failed)?;
     }
     Ok(serde_json::json!({
         "status": if changed > 0 { "confirmed" } else { "noChange" },
@@ -2728,18 +2798,23 @@ fn run_batch_command(args: &[std::ffi::OsString]) -> Result<CliSuccess, CliError
                     Err(error) => return Err(input_unreadable(error)),
                 };
                 let _lock = lock_bundle_file(&target).map_err(write_failed)?;
-                let (status, mut bundle) = match fs::symlink_metadata(&target) {
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => (
-                        "created",
-                        serde_json::json!({"schemaVersion": CURRENT_BUNDLE_SCHEMA_VERSION, "versions": []}),
-                    ),
+                let (status, existing) = match fs::symlink_metadata(&target) {
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => ("created", None),
                     Err(error) => return Err(input_unreadable(error)),
-                    Ok(_) => {
-                        let bytes = read_bundle_cli(&target)?;
-                        validate(&bytes).map_err(|error| invalid_bundle(format!("invalid project bundle: {error}")))?;
-                        ("appended", serde_json::from_slice(&bytes).map_err(|error| invalid_bundle(error.to_string()))?)
-                    }
+                    Ok(_) => ("appended", Some(read_bundle_cli(&target)?)),
                 };
+                let mut bundle = serde_json::json!({"schemaVersion": CURRENT_BUNDLE_SCHEMA_VERSION, "versions": []});
+                if let Some(bytes) = &existing {
+                    let input: Bundle = serde_json::from_slice(bytes)
+                        .map_err(|error| invalid_bundle(error.to_string()))?;
+                    let mut versions: Vec<Value> = input.versions.iter()
+                        .map(|version| serde_json::json!({"id": version.id}))
+                        .collect();
+                    if let (Some(projected), Some(previous)) = (versions.last_mut(), input.versions.last()) {
+                        projected["edges"] = serde_json::to_value(&previous.edges)?;
+                    }
+                    bundle["versions"] = Value::Array(versions);
+                }
                 let report = scan::append_scanned_snapshot(&mut bundle, &scanned).map_err(|error| {
                     if error.starts_with("conflict:") {
                         cli_error("conflict", error.trim_start_matches("conflict: ").to_string())
@@ -2747,7 +2822,19 @@ fn run_batch_command(args: &[std::ffi::OsString]) -> Result<CliSuccess, CliError
                         classified_operation_error(error)
                     }
                 })?;
-                let written = serde_json::to_vec_pretty(&bundle)?;
+                let written = if let Some(mut bytes) = existing {
+                    let versions = json_required_field(&bytes, 0, "versions").map_err(invalid_bundle)?;
+                    let mut suffix = b",\n".to_vec();
+                    let appended = bundle["versions"].as_array().and_then(|items| items.last())
+                        .ok_or_else(|| operation_failed("scan did not produce a snapshot"))?;
+                    serde_json::to_writer_pretty(&mut suffix, appended)?;
+                    suffix.push(b'\n');
+                    let before_end = versions.end - 1;
+                    bytes.splice(before_end..before_end, suffix);
+                    bytes
+                } else {
+                    serde_json::to_vec_pretty(&bundle)?
+                };
                 if written.len() as u64 > MAX_BUNDLE_BYTES {
                     return Err(cli_error("input_too_large", "iterated bundle would exceed the readable limit"));
                 }
@@ -2884,12 +2971,10 @@ fn save_bundle_source(
 }
 
 fn confirm_loaded_edge(bytes: &[u8], snapshot: &str, from: &str, to: &str, relation: &str) -> Result<Vec<u8>, String> {
-    let mut bundle: Value = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
-    let changed = confirm::confirm_edges(&mut bundle, snapshot, Some(from), Some(to), Some(relation), false)?;
+    let (changed, written) = confirm_bundle_bytes(bytes, snapshot, Some(from), Some(to), Some(relation), false)?;
     if changed != 1 {
         return Err(format!("no unconfirmed edge {from} -{relation}-> {to} in snapshot {snapshot}"));
     }
-    let written = serde_json::to_vec_pretty(&bundle).map_err(|error| error.to_string())?;
     validate(&written)?;
     Ok(written)
 }
