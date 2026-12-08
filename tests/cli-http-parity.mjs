@@ -39,10 +39,11 @@ async function serve(bundle, extraEnv = {}) {
 {
   const dir = mkdtempSync(join(tmpdir(), 'pt-confirm-parity-'));
   const bundle = join(dir, 'confirm.bundle.json');
-  writeFileSync(bundle, JSON.stringify({schemaVersion: 1, versions: [{
+  const versions = [{
     id: 'v1', label: 'Review', nodes: ['a','b','c'].map(id => ({id, label:id, kind:'service'})),
     edges: ['b','c'].map(to => ({from:'a',to,type:'calls',inferred:true})),
-  }]}));
+  }];
+  writeFileSync(bundle, `{"schemaVersion": "1.1.0", "extraCounter": 18446744073709551617, "versions": ${JSON.stringify(versions)}}`);
   const first = await serve(bundle);
   const second = await serve(bundle);
   const firstView = await fetch(first.url + '/api/bundle');
@@ -70,6 +71,7 @@ async function serve(bundle, extraEnv = {}) {
     assert.deepEqual(Buffer.from(await refreshed.arrayBuffer()), written);
     assert.equal((await confirm(second, lost, currentDigest)).status, 200);
     const finalBytes = readFileSync(bundle);
+    assert.match(finalBytes.toString('utf8'), /"extraCounter":\s*18446744073709551617\s*[,}]/);
     assert(JSON.parse(finalBytes).versions[0].edges.every(edge => edge.confirmation.state === 'confirmed'));
     const reopened = await serve(bundle);
     try {
