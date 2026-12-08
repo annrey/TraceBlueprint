@@ -7,8 +7,9 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const repo = resolve(new URL('..', import.meta.url).pathname);
+const repo = fileURLToPath(new URL('..', import.meta.url));
 const packageDir = resolve(process.argv[2] || readFileSync(join(repo, 'target/portable/latest-path'), 'utf8').trim());
 const binaryName = 'preview-provenance';
 assert(existsSync(join(packageDir, binaryName)), `missing packaged binary in ${packageDir}`);
