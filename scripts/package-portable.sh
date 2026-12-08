@@ -3,21 +3,22 @@ set -eu
 
 PROFILE="${PROFILE:-release}"
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-VERSION="${VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -n 1)}"
+PACKAGE_VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -n 1)
+VERSION="${VERSION:-$PACKAGE_VERSION}"
+RELEASE_NOTES="$ROOT/docs/release-notes/$PACKAGE_VERSION.md"
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 ARCH=$(uname -m)
 
-if [ -z "$VERSION" ]; then
-  echo "could not determine package version" >&2
-  exit 1
-fi
+case "$VERSION" in
+  ''|*[!a-zA-Z0-9.+-]*) echo "invalid package version: $VERSION" >&2; exit 1 ;;
+esac
 
 BINARY="$ROOT/target/$PROFILE/preview-provenance"
 if [ ! -x "$BINARY" ] && [ -x "$BINARY.exe" ]; then
   BINARY="$BINARY.exe"
 fi
 
-for required in "$BINARY" "$ROOT/web/dist/index.html" "$ROOT/examples/demo.bundle.json" "$ROOT/examples/demo.finding.json"; do
+for required in "$BINARY" "$ROOT/web/dist/index.html" "$ROOT/examples/demo.bundle.json" "$ROOT/examples/demo.finding.json" "$ROOT/LICENSE" "$RELEASE_NOTES"; do
   if [ ! -e "$required" ]; then
     echo "missing build artifact or package input: $required" >&2
     exit 1
@@ -36,6 +37,27 @@ case "$DEST" in
     ;;
 esac
 
+STAGING=$(mktemp -d "$PACKAGE_ROOT/.package.XXXXXXXX")
+trap 'rm -rf "$STAGING"' EXIT
+mkdir -p "$STAGING/web" "$STAGING/examples"
+cp "$BINARY" "$STAGING/$(basename "$BINARY")"
+cp -R "$ROOT/web/dist" "$STAGING/web/dist"
+cp "$ROOT/examples/demo.bundle.json" "$ROOT/examples/demo.finding.json" "$STAGING/examples/"
+cp "$ROOT/LICENSE" "$STAGING/LICENSE"
+cp "$RELEASE_NOTES" "$STAGING/RELEASE-NOTES.md"
+node "$ROOT/scripts/portable-notices.mjs" > "$STAGING/THIRD-PARTY-NOTICES.txt"
+{
+  printf 'version=%s\nplatform=%s-%s\nprofile=%s\n' "$VERSION" "$OS" "$ARCH" "$PROFILE"
+  if git -C "$ROOT" rev-parse --show-toplevel >/dev/null 2>&1; then
+    printf 'sourceRevision=%s\n' "$(git -C "$ROOT" rev-parse HEAD)"
+    if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
+      printf '%s\n' 'workingTree=modified'
+    else
+      printf '%s\n' 'workingTree=clean'
+    fi
+  fi
+} > "$STAGING/BUILD-INFO.txt"
+
 if [ -e "$DEST" ]; then
   BACKUP="$DEST.pre-existing-$(date +%s)"
   if [ -e "$BACKUP" ]; then
@@ -46,10 +68,6 @@ if [ -e "$DEST" ]; then
   echo "preserved existing package directory as $BACKUP" >&2
 fi
 
-mkdir -p "$DEST/web" "$DEST/examples"
-cp "$BINARY" "$DEST/preview-provenance"
-cp -R "$ROOT/web/dist" "$DEST/web/dist"
-cp "$ROOT/examples/demo.bundle.json" "$DEST/examples/demo.bundle.json"
-cp "$ROOT/examples/demo.finding.json" "$DEST/examples/demo.finding.json"
+mv "$STAGING" "$DEST"
 printf '%s\n' "$DEST" > "$PACKAGE_ROOT/latest-path"
 printf '%s\n' "$DEST"

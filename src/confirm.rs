@@ -1,7 +1,5 @@
 //! Confirm workflow: a reviewer promotes unconfirmed links to confirmed.
-//! The bundle is edited as a JSON value tree — never through the typed
-//! structs — so unknown fields and hand-authored formatting survive the
-//! round trip. Confirmation records the review lifecycle; it never rewrites
+//! Confirmation records the review lifecycle; it never rewrites
 //! the `inferred` origin flag, preserving where the link came from.
 
 use serde_json::{json, Value};
@@ -10,7 +8,7 @@ use serde_json::{json, Value};
 ///
 /// `from`/`to`/`relation` are exact matches on the edge's endpoints and
 /// type; `all_inferred` instead confirms every edge still unconfirmed in
-/// the snapshot. Returns the number of edges whose state changed. Edges
+/// the snapshot. Returns the indices of edges whose state changed. Edges
 /// already confirmed are left untouched — re-confirming is not a change.
 pub fn confirm_edges(
     bundle: &mut Value,
@@ -19,7 +17,7 @@ pub fn confirm_edges(
     to: Option<&str>,
     relation: Option<&str>,
     all_inferred: bool,
-) -> Result<usize, String> {
+) -> Result<Vec<usize>, String> {
     let versions = bundle["versions"]
         .as_array_mut()
         .ok_or("bundle versions must be an array")?;
@@ -72,8 +70,8 @@ pub fn confirm_edges(
         }
     }
 
-    let mut changed = 0;
-    for edge in edges.iter_mut() {
+    let mut changed = Vec::new();
+    for (index, edge) in edges.iter_mut().enumerate() {
         let matches_endpoints = match (from, to) {
             (Some(from), Some(to)) => {
                 edge["from"].as_str() == Some(from) && edge["to"].as_str() == Some(to)
@@ -110,7 +108,7 @@ pub fn confirm_edges(
         confirmation["state"] = json!("confirmed");
         confirmation["sinceVersion"] = json!(snapshot);
         edge["confirmation"] = confirmation;
-        changed += 1;
+        changed.push(index);
     }
     Ok(changed)
 }
@@ -151,7 +149,7 @@ mod tests {
             false,
         )
         .unwrap();
-        assert_eq!(changed, 1);
+        assert_eq!(changed, [0]);
         let edges = bundle["versions"][0]["edges"].as_array().unwrap();
         assert_eq!(edges[0]["confirmation"]["state"], json!("confirmed"));
         assert_eq!(edges[0]["confirmation"]["sinceVersion"], json!("scan"));
@@ -168,9 +166,9 @@ mod tests {
     fn all_inferred_confirms_everything_once() {
         let mut bundle = bundle();
         let changed = confirm_edges(&mut bundle, "scan", None, None, None, true).unwrap();
-        assert_eq!(changed, 2);
+        assert_eq!(changed, [0, 1]);
         let again = confirm_edges(&mut bundle, "scan", None, None, None, true).unwrap();
-        assert_eq!(again, 0, "re-confirming is not a change");
+        assert!(again.is_empty(), "re-confirming is not a change");
     }
 
     #[test]
@@ -191,6 +189,6 @@ mod tests {
             false,
         )
         .unwrap();
-        assert_eq!(changed, 0);
+        assert!(changed.is_empty());
     }
 }

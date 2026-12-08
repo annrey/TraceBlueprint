@@ -38,11 +38,6 @@ jobs:
         run: node scripts/verify-codex-package.mjs
       - name: Codex-only model boundary
         run: node tests/codex-only-model-boundary.mjs
-      - name: Portable package smoke
-        run: |
-          PROFILE=debug scripts/package-portable.sh
-          node tests/portable-release-smoke.mjs > /tmp/portable-release-smoke.json
-          cmp docs/reviews/2026-11-30-portable-smoke.json /tmp/portable-release-smoke.json
 
   web:
     runs-on: ubuntu-latest
@@ -59,3 +54,42 @@ jobs:
         run: npm --prefix web test
       - name: Build
         run: npm --prefix web run build
+
+  portable:
+    name: Portable release (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            platform: linux-x86_64
+          - runner: macos-15
+            platform: darwin-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      - run: npm --prefix web run build
+      - run: cargo build --release --locked
+      - name: Build and verify portable archive
+        id: package
+        run: |
+          archive=$(scripts/archive-portable.sh)
+          case "$archive" in
+            *-${{ matrix.platform }}.tar.gz) ;;
+            *) echo "unexpected artifact platform: $archive" >&2; exit 1 ;;
+          esac
+          printf 'archive=%s\n' "$archive" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-provenance-${{ matrix.platform }}
+          if-no-files-found: error
+          path: |
+            ${{ steps.package.outputs.archive }}
+            ${{ steps.package.outputs.archive }}.sha256

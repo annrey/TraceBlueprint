@@ -80,16 +80,31 @@ than form a single tree. It does not generate ideas, infer rejected alternatives
 or claim that a shared node proves causal influence. TraceBlueprint remains
 an independent local 3D map and evidence workbench.
 
-## Build a local portable package
+## Download or build a portable package
+
+Open a successful [CI run](https://github.com/annrey/TraceBlueprint/actions/workflows/ci.yml) and download its platform artifact. The candidate targets are macOS arm64 and Linux x86-64 (built on Ubuntu 22.04). Unzip the GitHub Actions download to get the versioned `.tar.gz` and its `.sha256` file. The binary requires no Rust or Node.js installation.
+
+```sh
+# macOS arm64 example. For Linux use linux-x86_64 in the filename.
+archive=preview-provenance-0.1.0-darwin-arm64.tar.gz
+shasum -a 256 -c "$archive.sha256"
+tar -xzf "$archive"
+cd "${archive%.tar.gz}"
+./preview-provenance
+```
+
+Open the loopback URL printed by the executable. Keep `web/dist` and `examples` beside it. The package also includes the project license, third-party notices, [release notes](docs/release-notes/0.1.0.md), and build metadata. These candidate artifacts have no publisher signature or macOS notarization.
+
+To build and test an archive locally on either candidate platform:
 
 ```sh
 npm --prefix web ci
 npm --prefix web run build
 cargo build --release --locked
-scripts/package-portable.sh
+scripts/archive-portable.sh
 ```
 
-The script prints a `target/portable/preview-provenance-<version>-<platform>` directory. Copy that directory outside the checkout and run its `preview-provenance` binary; it expects `web/dist` and `examples/demo.bundle.json` beside the executable and fails closed if the frontend assets are missing. This is a local portable package, not yet a signed or tagged release.
+The script checks the archive checksum and runs the launch and handoff tests on the extracted package before putting the archive and checksum in `target/portable/`. For an unpacked development package, use `scripts/package-portable.sh`.
 
 ## Try the trace
 
