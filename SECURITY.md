@@ -1,21 +1,17 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+## Supported versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Only the pinned package version is supported. The bundle schema version `"1.0.0"` is not a package version.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+| Version | Supported |
+| --- | --- |
+| 0.1.0 | yes |
 
-## Reporting a Vulnerability
+No earlier package version is published. This package version is not a v1.0 release.
 
-Use this section to tell people how to report a vulnerability.
+## Reporting a vulnerability
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Report a vulnerability through [GitHub private vulnerability reporting](https://github.com/annrey/TraceBlueprint/security/advisories/new) for this repository.
+
+Do not include credentials, private session logs, or real project captures. Examples in this repository are synthetic. A report should name the package version and the revision you ran.
