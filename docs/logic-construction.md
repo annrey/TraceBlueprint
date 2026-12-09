@@ -15,6 +15,7 @@ The list shape — a short named rule, the place it already lives, and a check �
    | Assembly observation, `web/src/assembly.ts` | `overlap`, `no-edge-contact`, `placed` | An overlapping candidate installed on the board |
    | Path query, `web/src/path-query.ts` | `found`, `no_path`, `inferred_only` | An unconfirmed `calls` chain treated as a declared path |
    | Problem structure, `web/src/problem-structure.ts` | `structure-restored`, `structure-partial`, `structure-not-restored` | A joined graph of three ids read as the project tree |
+   | Visual evidence, `src/main.rs` | `visual-locator`, `no-visual-locator`, `locator-not-code-link` | A frame rectangle reported as a `codeLinks` path or symbol |
    | Finding save, `web/src/finding-store.ts` | `saved`, `rejected`, `uncertain` | A lost POST acknowledgement treated as a stored finding |
    | Board save, `web/src/board.ts` | `saved`, `conflict`, `unavailable` | A note that changed since it was read, overwritten |
    | Archive read, `src/findings.rs` | bytes, `Missing`, `Unreadable`, `DigestMismatch` | An unreadable file reported as a missing archive |
@@ -29,7 +30,7 @@ The list shape — a short named rule, the place it already lives, and a check �
 
 4. **Keep composition, logic, and evidence in separate groups.** `edgeGroup` classifies `dependsOn`, `readsFrom`, and `calls` as logic, and `supportedBy`, `derivedFrom`, `affects`, `documentedBy`, `recordedIn`, and `performedBy` as evidence. Anything else is `other` in the viewer. Rust stores `type` as the closed `Relation` enum in `src/main.rs`, so a bundle that validates has one of those nine types. `Relation::accepts` checks endpoint kinds for `documentedBy`, `recordedIn`, and `performedBy`. The other six relations accept any endpoint pair. A dependency does not confer provenance: the [classified graph](classified-graph.md) keeps a service call and a development record as different edges. Frontend composition in Inspect is spacing, color, or assets when those were recorded. Backend logic is links, confirmation, and source anchors.
 
-5. **A locator records a place. It does not establish a call.** `sourceLabel` accepts one bounded single-line `source`. `hasLocator` is that label or a non-empty `codeLinks` list. `anchorHint` says the anchor is recorded. `codeLinks` and `pluginData` render in the Inspector and stay out of `review` output and exported findings. `validate --source-root` reports syntactic presence. The mapping contract records that a `resolved` reference is not proof of revision, authenticity, or execution.
+5. **A locator records a place. It does not establish a call.** `sourceLabel` accepts one bounded single-line `source`. `hasLocator` is that label or a non-empty `codeLinks` list. `anchorHint` says the anchor is recorded. `codeLinks` and `pluginData` render in the Inspector and stay out of `review` output and exported findings. `validate --source-root` reports syntactic presence. The mapping contract records that a `resolved` reference is not proof of revision, authenticity, or execution. A frame hotspot is a different place. `visualEvidence` on `inspect` and `review` names it `visual-locator`, `no-visual-locator`, or `locator-not-code-link`. The rectangle is not a `codeLinks` entry.
 
 6. **Bind a check to one revision.** A `check` object is `{revision, method, expected, observed}` on an evidence node, and `revision` names a snapshot in the same bundle. Omitting `check` is **No check recorded**. A blank `observed` is **Not run** and does not close a gap. The viewer shows `expected` and `observed` as recorded text. `web/src/views/compare-panel.ts` states that recorded text is not a computed verdict.
 
@@ -53,6 +54,8 @@ State the outcome, the allowed side effect, and the named results before changin
 **Negative case.** Given only an inferred `calls` edge from the selected object to the right service, the path result is `inferred_only` with empty `nodes` and `edges`. `found` would name the service and still be the wrong result. `web/src/path-query.ts` rejects that payload in `isDeclaredPath`. A green render of the service name does not repair the status.
 
 A problem-side capture read by `readProblemStructure` is `structure-not-restored`, with empty modules and edges. The plausible joined graph — `module:index.html` `dependsOn` `module:src/main.tsx`, and a region `calls` that module — is the same shape for two different trees. Returning those ids as `structure-restored`, or as the present set of `structure-partial`, would be the wrong result. The 3D map still draws logic the snapshot selected or recorded. That drawing is not this read.
+
+A hotspot read as visual evidence is `visual-locator` with the rectangle, or `no-visual-locator` when that object has no hotspot. A `codeLinks` entry whose path or symbol is the hotspot id, or the rectangle spelled `x,y,width,height`, is `locator-not-code-link`. `visual-locator` would keep that entry and still be the wrong result. `inspect` omits the entry. The report does not copy `pngBase64` and does not add a module from the raster.
 
 ## Where the detail lives
 

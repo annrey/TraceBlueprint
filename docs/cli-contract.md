@@ -60,6 +60,8 @@ Other per-reference statuses are `resolved`, `missingSource`, `symbolNotFound`, 
 
 Query commands keep their existing result document inside `result`; HTTP parity compares the HTTP JSON with that unwrapped value. `serve` startup prints a success envelope whose result contains `status`, `url`, `mode`, and `bundleSha256`, then keeps serving.
 
+`inspect` and `review` include `visualEvidence` beside the selected object and its recorded edges. `result` is `visual-locator` when that object has a hotspot: `locator` is `{nodeId, x, y, width, height}` in native pixels. `no-visual-locator` means no hotspot for that object. `locator-not-code-link` means a `codeLinks` entry repeated the hotspot id or the rectangle spelled `x,y,width,height`. That entry is not a code link. `inspect` omits those entries from `object.codeLinks` and keeps any other code link. Neither report copies `pngBase64`. The locator is not a module and not a source anchor.
+
 `import` keeps the compatibility `objectId` for the winning sidecar match and may add `record.mapping` with `basis`, ordered `candidates`, non-winning `conflicts`, `target`, and `confirmation`. Sidecar-derived mappings are always `confirmation: "unconfirmed"`; `target.status` is `unverified` unless optional paired `--bundle`/`--snapshot` arguments validate membership in that snapshot as `present` or `missing`, with `target.bundleSha256` identifying the exact bytes checked. A malformed target bundle is `invalid_bundle`, a missing target snapshot is `invalid_input`, and an oversized target bundle is `input_too_large`.
 
 ## Failure

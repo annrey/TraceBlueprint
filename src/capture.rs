@@ -28,6 +28,22 @@ struct Hotspot {
 }
 
 impl Capture {
+    /// The frame rectangle for one object. The raster stays on the capture.
+    pub(super) fn locator_for(&self, node_id: &str) -> Option<(String, u32, u32, u32, u32)> {
+        self.hotspots
+            .iter()
+            .find(|hotspot| hotspot.node_id == node_id)
+            .map(|hotspot| {
+                (
+                    hotspot.node_id.clone(),
+                    hotspot.x,
+                    hotspot.y,
+                    hotspot.width,
+                    hotspot.height,
+                )
+            })
+    }
+
     pub(super) fn validate(&self, nodes: &HashMap<&str, &NodeKind>) -> Result<(), String> {
         if !(1..=MAX_DIMENSION).contains(&self.width) || !(1..=MAX_DIMENSION).contains(&self.height)
         {

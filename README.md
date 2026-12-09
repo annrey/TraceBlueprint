@@ -1,8 +1,8 @@
 # Preview-Traceability
 
-Une visualisation et une carte 3D, pour comprendre la logique d'exécution et les principes d'un dépôt, d'un projet, d'un produit, ou de son code. La carte montre la logique sélectionnée ou enregistrée.
+Ce dépôt est pour un agent. La carte 3D est une preuve visuelle : où se trouve le problème. Elle montre la logique sélectionnée ou enregistrée, plus un repère visuel.
 
-A visualization and a 3D map, so a person can understand the runtime logic and principles behind a repository, an engineering project, a product, or its code. The 3D map shows logic that was actually selected or recorded. It does not invent a tree from a screenshot. A problem-side capture is not a restored project tree. The board opens in **3D**. **2D** is the flat reading of that same object. Frontend composition and backend logic stay in separate groups. A note is not a confirmed code link.
+This repository is for agent use. The 3D map is evidence an agent can read to find a problem from the visual side: where the problem is. The map shows logic that was selected or recorded, plus a visual locator. It does not invent modules from a screenshot. A problem-side capture is not a restored project tree. The board opens in **3D**. **2D** is the flat reading of that same object. Frontend composition and backend logic stay in separate groups. A note is not a confirmed code link.
 
 La première démo est un prototype synthétique d'assemblage. Pas de vraies conversations, pas de journaux externes, pas d'identifiants, pas de données personnelles.
 
@@ -38,7 +38,7 @@ The current canvas runs its own synthetic fixture. Imported bundles represent se
 - Live ingestion of agent transcripts.
 - An embedded model. The ranker stays retired. This release does not embed cognee or fastembed-rs.
 - A publisher signature, macOS notarization, or an installer. This package version does not apply a git tag.
-- A confirmed code link from a note, a hover tip, an inferred edge, a candidate, or a temporal association.
+- A confirmed code link from a note, a hover tip, an inferred edge, a candidate, a temporal association, or a visual locator.
 - Authorized test hooks. They are not implemented, and mapping does not use them.
 - Real conversations, external logs, credentials, or personal data in the repository samples.
 
@@ -132,11 +132,10 @@ not create new branches. Unconfirmed links are explicitly counted.
 
 This is a graph-thinking reading aid: paths can split and reconnect rather
 than form a single tree. It does not generate ideas, infer rejected alternatives,
-or claim that a shared node proves causal influence. TraceBlueprint is a
-local visualization and 3D map of logic that was selected or recorded, so a
-person can understand the runtime logic and principles behind a repository,
-an engineering project, a product, or its code. It does not invent a tree
-from a screenshot.
+or claim that a shared node proves causal influence. TraceBlueprint is
+for agent use. The 3D map is evidence of where a problem sits, from the
+visual side: selected or recorded logic plus a visual locator. It does
+not invent modules from a screenshot.
 
 ## Download or build a portable package
 
