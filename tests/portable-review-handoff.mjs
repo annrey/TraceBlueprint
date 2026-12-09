@@ -1,18 +1,18 @@
 // Run after `PROFILE=debug scripts/package-portable.sh`.
 // Repeats the synthetic review handoff on a copied portable package.
-// Writes the receipt to /tmp and does not replace the launch-smoke JSON.
+// Writes the receipt under /tmp, or the Windows temp directory, and does not replace the launch-smoke JSON.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { packagedBinary, removeTree } from './portable-binary.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const packageDir = resolve(process.argv[2] || readFileSync(join(repo, 'target/portable/latest-path'), 'utf8').trim());
-const binaryName = 'preview-provenance';
-assert(existsSync(join(packageDir, binaryName)), `missing packaged binary in ${packageDir}`);
+const binaryName = basename(packagedBinary(packageDir));
 
 const cleanupDirs = [];
 function tempDir(prefix) {
@@ -219,12 +219,12 @@ try {
 } finally {
   await stopServer(first);
   await stopServer(second);
-  for (const dir of cleanupDirs.reverse()) rmSync(dir, { recursive: true, force: true });
+  for (const dir of cleanupDirs.reverse()) removeTree(dir);
 }
 
 const failed = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);
 const receipt = { schemaVersion: 1, status: failed.length ? 'failed' : 'verified', checks };
-const receiptPath = '/tmp/portable-review-handoff.json';
+const receiptPath = join(process.platform === 'win32' ? tmpdir() : '/tmp', 'portable-review-handoff.json');
 writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
 if (failed.length) throw new Error(`portable review handoff failed: ${failed.join(', ')}; receipt ${receiptPath}`);
 process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`);

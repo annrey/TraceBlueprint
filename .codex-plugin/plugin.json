@@ -1,6 +1,6 @@
 {
   "name": "traceblueprint",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Review local product evidence and decision-to-action traces from selected sessions.",
   "repository": "https://github.com/annrey/TraceBlueprint",
   "license": "MIT",

@@ -47,7 +47,7 @@ function deniesProductV1(text) {
 }
 
 function classifyReleasePin(input) {
-  if (!(input.supportedVersions.length === 1 && input.supportedVersions[0] === "0.1.0")) {
+  if (!(input.supportedVersions.length === 1 && input.supportedVersions[0] === "0.2.0")) {
     return { result: "false-support-policy", supportedVersions: input.supportedVersions };
   }
   const pins = {
@@ -57,7 +57,7 @@ function classifyReleasePin(input) {
     codexPlugin: input.codexPlugin,
     changelog: input.changelog,
   };
-  if (Object.values(pins).some((value) => value !== "0.1.0")) {
+  if (Object.values(pins).some((value) => value !== "0.2.0")) {
     return { result: "version-drift", pins };
   }
   const notesHold = deniesProductV1(input.releaseNotes) && input.releaseNotes.includes(schemaSentence);
@@ -65,12 +65,12 @@ function classifyReleasePin(input) {
   if (!notesHold || !changelogHold) {
     return { result: "false-v1-claim" };
   }
-  return { result: "package-pinned", version: "0.1.0" };
+  return { result: "package-pinned", version: "0.2.0" };
 }
 
 function readPin() {
   const changelogText = readFileSync(join(root, "CHANGELOG.md"), "utf8");
-  const releaseNotes = readFileSync(join(root, "docs/release-notes/0.1.0.md"), "utf8");
+  const releaseNotes = readFileSync(join(root, "docs/release-notes/0.2.0.md"), "utf8");
   const security = readFileSync(join(root, "SECURITY.md"), "utf8");
   return {
     cargo: cargoVersion(readFileSync(join(root, "Cargo.toml"), "utf8")),
@@ -85,14 +85,14 @@ function readPin() {
 }
 
 const agreed = {
-  cargo: "0.1.0",
-  web: "0.1.0",
-  plugin: "0.1.0",
-  codexPlugin: "0.1.0",
-  changelog: "0.1.0",
-  changelogText: "First pinned package version. This is not a v1.0 release.",
-  releaseNotes: `Package version 0.1.0. This is not a v1.0 release. The ${schemaSentence}.`,
-  supportedVersions: ["0.1.0"],
+  cargo: "0.2.0",
+  web: "0.2.0",
+  plugin: "0.2.0",
+  codexPlugin: "0.2.0",
+  changelog: "0.2.0",
+  changelogText: "Package version 0.2.0. This is not a v1.0 release.",
+  releaseNotes: `Package version 0.2.0. This is not a v1.0 release. The ${schemaSentence}.`,
+  supportedVersions: ["0.2.0"],
 };
 
 const templateSupported = supportedVersions(templatePolicy);
@@ -107,7 +107,7 @@ const negative = [
   {
     case: "changelog-ahead-of-crate",
     expected: "version-drift",
-    input: { ...agreed, changelog: "0.2.0" },
+    input: { ...agreed, changelog: "0.3.0" },
   },
   {
     case: "notes-claim-v1",

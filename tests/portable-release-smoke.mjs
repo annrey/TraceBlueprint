@@ -5,10 +5,11 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
+import { packagedBinary, removeTree } from './portable-binary.mjs';
 
 const packageDir = resolve(process.argv[2] || readFileSync('target/portable/latest-path', 'utf8').trim());
-assert(existsSync(join(packageDir, 'preview-provenance')), `missing packaged binary in ${packageDir}`);
+const binaryName = basename(packagedBinary(packageDir));
 assert(existsSync(join(packageDir, 'web/dist/index.html')), `missing packaged web assets in ${packageDir}`);
 assert(existsSync(join(packageDir, 'examples/demo.bundle.json')), `missing packaged demo bundle in ${packageDir}`);
 assert(existsSync(join(packageDir, 'examples/demo.finding.json')), `missing packaged demo finding in ${packageDir}`);
@@ -75,7 +76,7 @@ function waitForStartup(child) {
 }
 
 function startServer(copied, home) {
-  const child = spawn(join(copied, 'preview-provenance'), [], {
+  const child = spawn(join(copied, binaryName), [], {
     cwd: tempDir('preview-portable-cwd-'),
     env: { ...process.env, PREVIEW_TRACEABILITY_HOME: home, PORT: '0' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -172,7 +173,7 @@ try {
   checks.restartReadback = true;
 
   rmSync(join(missingAssets.copied, 'web/dist'), { recursive: true, force: true });
-  const missing = spawnSync(join(missingAssets.copied, 'preview-provenance'), [], {
+  const missing = spawnSync(join(missingAssets.copied, binaryName), [], {
     cwd: tempDir('preview-portable-cwd-'),
     env: { ...process.env, PREVIEW_TRACEABILITY_HOME: tempDir('preview-portable-home-'), PORT: '0' },
     encoding: 'utf8',
@@ -191,9 +192,7 @@ try {
 } finally {
   if (first) await stopServer(first);
   if (second) await stopServer(second);
-  for (const dir of cleanupDirs.reverse()) {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  for (const dir of cleanupDirs.reverse()) removeTree(dir);
 }
 
 const failed = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);

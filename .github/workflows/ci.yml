@@ -67,6 +67,8 @@ jobs:
             platform: linux-x86_64
           - runner: macos-15
             platform: darwin-arm64
+          - runner: windows-2022
+            platform: windows-x86_64
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -81,12 +83,16 @@ jobs:
       - run: cargo build --release --locked
       - name: Build and verify portable archive
         id: package
+        shell: bash
         run: |
           archive=$(scripts/archive-portable.sh)
           case "$archive" in
             *-${{ matrix.platform }}.tar.gz) ;;
             *) echo "unexpected artifact platform: $archive" >&2; exit 1 ;;
           esac
+          if command -v cygpath >/dev/null 2>&1; then
+            archive=$(cygpath -w "$archive")
+          fi
           printf 'archive=%s\n' "$archive" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
