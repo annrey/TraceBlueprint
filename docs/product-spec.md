@@ -1,6 +1,6 @@
 # Preview-Traceability v0.1: Product Specification
 
-Designers and developers use this workbench to review AI-assisted prototypes. Start from a button or a flow node to inspect its rules and evidence, or start from evidence to inspect its impact. The workbench does not generate designs or collect sessions in the background.
+Designers and developers use this visualization and 3D map to understand the runtime logic and principles behind a repository, an engineering project, a product, or its code. The map shows logic that was selected or recorded. A problem-side capture is not a restored tree, and the map does not invent one from a screenshot. Start from a button or a flow node to inspect its rules and evidence, or start from evidence to inspect its impact. The workbench does not generate designs or collect sessions in the background.
 
 ## Review walkthrough
 
