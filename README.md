@@ -6,11 +6,9 @@ Determine why it is here, when it was modified, and the basis for that change. T
 
 La première démo est un prototype synthétique d'assemblage. Pas de vraies conversations, pas de journaux externes, pas d'identifiants, pas de données personnelles.
 
-## Version
+The current canvas runs its own synthetic fixture. Imported bundles represent selected objects and relationships; they do not run or instrument the target. Read only the artifacts or source locations the reviewer selects, and keep mappings, index output, and findings in separate workbench files. [Non-invasive mapping boundary](docs/mapping-contract.md).
 
-Package version **0.2.0** ([changelog](CHANGELOG.md), [release notes](docs/release-notes/0.2.0.md)). This is not a v1.0 release. The bundle schema version `"1.0.0"` is not the package version. The v1.0 gates remain in [the RPD](docs/rpd.md#v10-release-criteria).
-
-## Features · Fonctions
+## What does it have?
 
 - **3D d'abord, 2D à côté.** The opening view is 3D Space. The product prototype starts folded so the spheres stay reachable; expand it from its header. The **3D / 2D** switch keeps the snapshot and the object id. Design, Prototype, and Inspect are modes of that board. 3D Context, Flow, and Project Map stay under More.
 - **Liste à gauche, même sélection.** Frontend and Backend logic are two groups. Choosing a row selects that object and brings it into the current drawing. Clicking the drawing selects the same row.
@@ -20,17 +18,34 @@ Package version **0.2.0** ([changelog](CHANGELOG.md), [release notes](docs/relea
 - **Un objet, une lecture.** The reading beside the view names the object, its direct dependency, and its records. A further hop is not written as a direct link. Unconfirmed links are labeled.
 - **Focus, Expand, Back.** A click only selects. Focus frames or flies to the object. Expand recenters the neighborhood. Back restores the previous frame.
 - **Viewpoint.** The finding tab shows a link with `snapshot`, `object`, `mode`, the saved note when one exists, and the 3D camera when the view has one. Opening it lights the same 3D, 2D, or Prototype control. A missing id is reported and is not attached to a nearby object. The note on that link is not a confirmed link. A declared link is named as declared.
+- **Joined draft.** The workbench exports one new snapshot from a selected capture region and a selected scan. The proposed link stays unconfirmed. Confirmation is a later explicit act. The join reads the capture already open and the scan file the reviewer selected. It does not modify the target. [0.2.0 notes](docs/release-notes/0.2.0.md).
+- **Selected Codex session.** One chosen session is read as candidate decisions, recorded actions, and observed result markers. A candidate or a temporal association is not a confirmed approval or proof of causation.
+- **Branches and joins.** **Explore branches & joins** lists visible objects with multiple distinct incoming or outgoing neighbors.
+- **Portable package.** CI archives for macOS arm64, Linux x86-64, and Windows x86-64. The binary needs no Rust or Node.js installation.
+- **Synthetic samples.** Every file under `examples/` is synthetic: no real conversations, credentials, logs, or app code.
+- **Classified logic graph.** The same selected object across interface, logic, and development layers. [Graph contract](docs/classified-graph.md).
+- **Project map.** **Find path**, index search, and **Find dependents** on the selected snapshot. [Project index](docs/project-index.md).
+- **Scan and review.** `scan` drafts a selected TypeScript or JavaScript tree as unconfirmed links. `review` resolves a finding against the bundle bytes it names.
+- **Opt-in adapters.** Codex and Hermes can load the skills-only plugin. OpenCode, Claude Code, and Devin keep their selected-file import reports.
 
-## Utilisation · How to use
+## What does it *not* have?
 
-1. Ouvrir le tableau. It opens on 3D. Select a sphere or a control on the prototype. The left list and Details follow that id.
-2. Passer en **2D**. The three columns show the same object. **Focus** cadre la carte. **Back** revient au plan large. **Expand** recentre le voisinage.
-3. Lire **Inspect**. Frontend et Backend logic sont séparés. An unconfirmed link stays unconfirmed.
-4. **Mark** un objet et écrire une note. Recharger la page: la note est encore dans Annotation tasks. Cocher la tâche ne crée pas de lien de code confirmé.
-5. Copier le lien Viewpoint et le rouvrir. Le même snapshot, le même objet, le même mode et la note reviennent. Si l'id n'existe pas, la page le dit, et la note n'est pas posée sur un autre objet.
-6. **Prototype** montre la planche du produit. **Design** revient au graphe 3D ou 2D déjà choisi.
+- A v1.0 release. Package **0.2.0** and bundle schema `"1.0.0"` are different numbers. See [project status](#whats-the-project-status).
+- Edits to the mapped target. Default mapping does not inject scripts, add SDKs, edit the target, attach a debugger, or execute imported HTML.
+- Execution of an imported page or of the mapped application. Only the built-in demo runs the synthetic assembly.
+- Automatic collection of agent sessions, hidden reasoning, or publication of local project data.
+- Live ingestion of agent transcripts.
+- An embedded model. The ranker stays retired. This release does not embed cognee or fastembed-rs.
+- A publisher signature, macOS notarization, or an installer. This package version does not apply a git tag.
+- A confirmed code link from a note, a hover tip, an inferred edge, a candidate, or a temporal association.
+- Authorized test hooks. They are not implemented, and mapping does not use them.
+- Real conversations, external logs, credentials, or personal data in the repository samples.
 
-## Run locally · Lancer en local
+## How do I get started?
+
+The board walkthrough is below. The same path is written up in the [product spec](docs/product-spec.md). Command results and error codes are in the [CLI contract](docs/cli-contract.md).
+
+### Run locally · Lancer en local
 
 Requires Node.js 22.12+ or a supported newer LTS release, and stable Rust.
 
@@ -41,6 +56,41 @@ cargo run --locked
 ```
 
 Open the address printed in the terminal. The Rust server listens on loopback and serves the built frontend and `GET /api/bundle`. For the bundled demo without Rust, use `npm --prefix web run dev`. Notes then stay in the browser only. With the Rust server they also stay in `~/.preview-traceability/board.json`.
+
+### Utilisation · How to use
+
+1. Ouvrir le tableau. It opens on 3D. Select a sphere or a control on the prototype. The left list and Details follow that id.
+2. Passer en **2D**. The three columns show the same object. **Focus** cadre la carte. **Back** revient au plan large. **Expand** recentre le voisinage.
+3. Lire **Inspect**. Frontend et Backend logic sont séparés. An unconfirmed link stays unconfirmed.
+4. **Mark** un objet et écrire une note. Recharger la page: la note est encore dans Annotation tasks. Cocher la tâche ne crée pas de lien de code confirmé.
+5. Copier le lien Viewpoint et le rouvrir. Le même snapshot, le même objet, le même mode et la note reviennent. Si l'id n'existe pas, la page le dit, et la note n'est pas posée sur un autre objet.
+6. **Prototype** montre la planche du produit. **Design** revient au graphe 3D ou 2D déjà choisi.
+
+### Try the trace
+
+1. En v2, utiliser **Auto-assemble**, puis sélectionner le bouton. The reading names its direct links. Unconfirmed links stay labeled as unconfirmed.
+2. Ouvrir **Revision Record** pour voir quels objets il touche.
+3. Resélectionner le bouton et passer à v1. The stable object id keeps the selection. The earlier label reads **Start Assembly**.
+4. Sélectionner **Assembly Workbench**. The viewer reports a declared evidence gap. It does not fill in missing facts.
+5. Basculer **2D**, puis revenir en **3D**. The same id is still selected.
+
+## What's the project status?
+
+Package version **0.2.0** is on `main` after [PR #102](https://github.com/annrey/TraceBlueprint/pull/102) (merge [`dcfdbcb`](https://github.com/annrey/TraceBlueprint/commit/dcfdbcb2edb98fb866901e311ac88a86488f88f2)). [Changelog](CHANGELOG.md) · [release notes](docs/release-notes/0.2.0.md).
+
+This is not a v1.0 release. The bundle schema version `"1.0.0"` is not the package version. The v1.0 gates remain in [the RPD](docs/rpd.md#v10-release-criteria).
+
+That pin records the joined unconfirmed snapshot and the Windows x86-64 portable archive in CI. It does not create a git tag or a signature. `Cargo.toml`, `web/package.json`, `plugin.json`, and `.codex-plugin/plugin.json` read `0.2.0`.
+
+## What's in store?
+
+These open gates are already recorded for package 0.2.0 in the [release notes](docs/release-notes/0.2.0.md) and the [changelog](CHANGELOG.md).
+
+- **V1.** An unfamiliar reviewer has not been timed from a capture through this join to a confirmed link.
+- **V4.** No independent project and second reviewer have completed the handoff.
+- **V5 remainder.** The Windows package runs the same smoke and handoff scripts in CI. There is no signed package, no installer, and no stored handoff receipt for that package.
+
+The sequence is the [milestone order toward v1.0](docs/rpd.md#milestone-order-toward-v10). The [field-card workbench](docs/field-card-workbench.md) is planned and is not a shipped slice. The [object-centered QA roadmap](docs/canvas-workbench.md#object-centered-qa-roadmap) stays inside the V1–V5 gates.
 
 ## Codex decision trace · One repository, multiple adapters
 
@@ -110,14 +160,6 @@ scripts/archive-portable.sh
 
 The script checks the archive checksum and runs the launch and handoff tests on the extracted package before putting the archive and checksum in `target/portable/`. For an unpacked development package, use `scripts/package-portable.sh`. That unpacked directory is the pinned package version. It is not a signed release, it does not apply a git tag, and it is not a v1.0 release.
 
-## Try the trace
-
-1. En v2, utiliser **Auto-assemble**, puis sélectionner le bouton. The reading names its direct links. Unconfirmed links stay labeled as unconfirmed.
-2. Ouvrir **Revision Record** pour voir quels objets il touche.
-3. Resélectionner le bouton et passer à v1. The stable object id keeps the selection. The earlier label reads **Start Assembly**.
-4. Sélectionner **Assembly Workbench**. The viewer reports a declared evidence gap. It does not fill in missing facts.
-5. Basculer **2D**, puis revenir en **3D**. The same id is still selected.
-
 ## Repository layout
 
 - `web/`: TypeScript, Vite, Mermaid, and Three.js frontend.
@@ -134,7 +176,15 @@ The script checks the archive checksum and runs the launch and handoff tests on 
 - [Historical local-model experiment](docs/local-model-candidate-mapping.md)
 - [Agent integration proposal](docs/agent-integration.md)
 
-The canonical bundle `schemaVersion` is release semver `"1.0.0"`; legacy integer `schemaVersion: 1` remains readable and `migrate` rewrites it to the canonical spelling without semantic changes. The bundle groups nodes and edges by design snapshot. IDs persist across revisions; snapshot and node IDs must be nonblank and at most 128 Unicode characters, and edge endpoints must exist within the same snapshot. Optional node `description` and `content` fields must be strings or null. Nodes may also carry controlled channels — `pluginData` (namespaced adapter key/value pairs) and `codeLinks` (structured `path`/`symbol` source anchors) — shown in the Inspector but never echoed into review output or findings; edges may carry an `inferred` origin flag plus a `confirmation` lifecycle (`confirmed`/`unresolved`/`stale`). The server validates structure, not the truth of the evidence. Local one-shot agent transcripts are imported with `preview-provenance import codex|opencode|claudecode|devin` (see [agent integration](docs/agent-integration.md)); live ingestion is not implemented.
+### Bundle contract
+
+- The canonical bundle `schemaVersion` is release semver `"1.0.0"`. Legacy integer `schemaVersion: 1` remains readable. `migrate` rewrites it to the canonical spelling without semantic changes.
+- The bundle groups nodes and edges by design snapshot. IDs persist across revisions. Snapshot and node IDs must be nonblank and at most 128 Unicode characters. Edge endpoints must exist within the same snapshot.
+- Optional node `description` and `content` fields must be strings or null.
+- Nodes may carry `pluginData` (namespaced adapter key/value pairs) and `codeLinks` (structured `path` / `symbol` source anchors). The Inspector shows them. Review output and findings do not echo them.
+- Edges may carry an `inferred` origin flag plus a `confirmation` lifecycle (`confirmed` / `unresolved` / `stale`).
+- The server validates structure, not the truth of the evidence.
+- Local one-shot agent transcripts are imported with `preview-provenance import codex|opencode|claudecode|devin`. See [agent integration](docs/agent-integration.md). Live ingestion is not implemented.
 
 ## Sample bundles
 
@@ -155,20 +205,6 @@ cargo run --locked -- validate examples/captured-orders.bundle.json
 cargo run --locked -- index examples/demo.bundle.json v2 assembly  # query the index
 cargo run --locked -- review examples/demo.bundle.json examples/demo.finding.json
 ```
-
-## Acknowledgments
-
-Thanks to the open-source projects this repository depends on or cites. Each item below is a dependency, a design cited in `docs/`, or the reference used to shape [code conventions](docs/code-conventions.md) and [logic construction](docs/logic-construction.md).
-
-**Direct dependencies.** Thanks to [Vite](https://github.com/vitejs/vite), [Mermaid](https://github.com/mermaid-js/mermaid), [Three.js](https://github.com/mrdoob/three.js), and [Axum](https://github.com/tokio-rs/axum), all MIT-licensed, for the frontend toolchain, diagrams, 3D rendering, and Rust HTTP routing. Scan parses selected sources with [tree-sitter](https://github.com/tree-sitter/tree-sitter) and [tree-sitter-typescript](https://github.com/tree-sitter/tree-sitter-typescript). Cargo and npm lockfiles identify the resolved dependency versions, including Mermaid's layout libraries; dependencies retain their own licenses. `scripts/portable-notices.mjs` prints that inventory for a portable package.
-
-**Cited designs and integrations.** [OpenCode](https://github.com/anomalyco/opencode) is the session-export reference for the OpenCode importer. [Understand Anything](https://github.com/Egonex-AI/Understand-Anything) informed layered exploration in the [classified graph](docs/classified-graph.md). [Craft Anything](https://github.com/storytold/craft-anything) (MIT or Apache-2.0) informed keeping a working prototype, captured evidence, and verification checks apart. [Penpot](https://github.com/penpot/penpot) (MPL-2.0) is the interaction comparison in [penpot-gap](docs/penpot-gap.md). [Superpowers](https://github.com/obra/superpowers) is the packaging approach cited in [Codex integration](docs/codex-integration.md); its code and hooks are not imported. [icm-architect](https://github.com/RinDig/icm-architect) (MIT) is the reference for how the two convention documents are written: a named default, a check, and a pointer to the detail. Those documents do not adopt its workspace rules. These are references, not bundled code or claims of format compatibility.
-
-**Other references.** [Label Studio](https://github.com/HumanSignal/label-studio) informed image-relative hotspots; [Annotorious](https://github.com/annotorious/annotorious), [ast-grep](https://github.com/ast-grep/ast-grep), and [Mozilla source-map](https://github.com/mozilla/source-map) are design references for annotation and code mapping in the [mapping contract](docs/mapping-contract.md). [Obsidian Backlinks](https://obsidian.md/help/plugins/backlinks) inspired the separate incoming and outgoing link views. [Graphify](https://github.com/Graphify-Labs/graphify) informed the shared project-query workflow; it is not a dependency or an import format. [FigCraft](https://github.com/storytold/figcraft) (MIT OR Apache-2.0) informed the canvas proposal and shared command boundary; its canvas, tool modes, and document/command model are discussed in [design references](docs/design-references.md), including how its `pluginData`, `devStatus`, and `codeConnect` channels map onto our `pluginData`, `confirmation`, and `codeLinks` fields. [Archify](https://github.com/tt-a1i/archify) is a product reference for interactive diagrams and change walkthroughs. Its [current notice](https://github.com/tt-a1i/archify/blob/main/NOTICE) distinguishes its Apache-2.0 distribution from earlier MIT grants and separately licensed components. [Codex](https://github.com/openai/codex) is an Apache-2.0 integration reference. The [W3C Web Annotation Data Model](https://www.w3.org/TR/annotation-model/) separates a selector from the state of the target. [Playwright Trace Viewer](https://playwright.dev/docs/trace-viewer) and [n8n executions](https://docs.n8n.io/workflows/executions/all-executions/) are cited from the [canvas](docs/canvas-workbench.md) and [field-card](docs/field-card-workbench.md) notes. Further designs in [design references](docs/design-references.md): [3d-force-graph](https://github.com/vasturiano/3d-force-graph), [rrweb](https://github.com/rrweb-io/rrweb), [OpenLineage](https://openlineage.io/docs/spec/facets/job-facets/lineage/), [Immer](https://github.com/immerjs/immer), [Zod](https://github.com/colinhacks/zod), [Ollama](https://github.com/ollama/ollama), [Jest](https://github.com/jestjs/jest), and [Storybook](https://github.com/storybookjs/storybook). No code from these references was copied into this project.
-
-The retired local-model note cites [cognee](https://github.com/topoteretes/cognee) and [fastembed-rs](https://github.com/Anush008/fastembed-rs). The current release does not embed either.
-
-This workbench does not automatically collect agent sessions, execute imported pages, or publish local project data.
 
 ## Classified logic graph
 
@@ -210,6 +246,20 @@ flowchart LR
     finding --> review["review CLI · resolves anchor + linked record IDs"]
     review --> agent["Codex / OpenCode · judges the evidence"]
 ```
+
+## Acknowledgments
+
+Thanks to the open-source projects this repository depends on or cites. Each item below is a dependency, a design cited in `docs/`, or the reference used to shape [code conventions](docs/code-conventions.md) and [logic construction](docs/logic-construction.md).
+
+**Direct dependencies.** Thanks to [Vite](https://github.com/vitejs/vite), [Mermaid](https://github.com/mermaid-js/mermaid), [Three.js](https://github.com/mrdoob/three.js), and [Axum](https://github.com/tokio-rs/axum), all MIT-licensed, for the frontend toolchain, diagrams, 3D rendering, and Rust HTTP routing. Scan parses selected sources with [tree-sitter](https://github.com/tree-sitter/tree-sitter) and [tree-sitter-typescript](https://github.com/tree-sitter/tree-sitter-typescript). Cargo and npm lockfiles identify the resolved dependency versions, including Mermaid's layout libraries; dependencies retain their own licenses. `scripts/portable-notices.mjs` prints that inventory for a portable package.
+
+**Cited designs and integrations.** [OpenCode](https://github.com/anomalyco/opencode) is the session-export reference for the OpenCode importer. [Understand Anything](https://github.com/Egonex-AI/Understand-Anything) informed layered exploration in the [classified graph](docs/classified-graph.md). [Craft Anything](https://github.com/storytold/craft-anything) (MIT or Apache-2.0) informed keeping a working prototype, captured evidence, and verification checks apart. [Penpot](https://github.com/penpot/penpot) (MPL-2.0) is the interaction comparison in [penpot-gap](docs/penpot-gap.md). [Superpowers](https://github.com/obra/superpowers) is the packaging approach cited in [Codex integration](docs/codex-integration.md); its code and hooks are not imported. [icm-architect](https://github.com/RinDig/icm-architect) (MIT) is the reference for how the two convention documents are written: a named default, a check, and a pointer to the detail. Those documents do not adopt its workspace rules. These are references, not bundled code or claims of format compatibility.
+
+**Other references.** [Label Studio](https://github.com/HumanSignal/label-studio) informed image-relative hotspots; [Annotorious](https://github.com/annotorious/annotorious), [ast-grep](https://github.com/ast-grep/ast-grep), and [Mozilla source-map](https://github.com/mozilla/source-map) are design references for annotation and code mapping in the [mapping contract](docs/mapping-contract.md). [Obsidian Backlinks](https://obsidian.md/help/plugins/backlinks) inspired the separate incoming and outgoing link views. [Graphify](https://github.com/Graphify-Labs/graphify) informed the shared project-query workflow; it is not a dependency or an import format. [FigCraft](https://github.com/storytold/figcraft) (MIT OR Apache-2.0) informed the canvas proposal and shared command boundary; its canvas, tool modes, and document/command model are discussed in [design references](docs/design-references.md), including how its `pluginData`, `devStatus`, and `codeConnect` channels map onto our `pluginData`, `confirmation`, and `codeLinks` fields. [Archify](https://github.com/tt-a1i/archify) is a product reference for interactive diagrams and change walkthroughs. Its [current notice](https://github.com/tt-a1i/archify/blob/main/NOTICE) distinguishes its Apache-2.0 distribution from earlier MIT grants and separately licensed components. [Codex](https://github.com/openai/codex) is an Apache-2.0 integration reference. The [W3C Web Annotation Data Model](https://www.w3.org/TR/annotation-model/) separates a selector from the state of the target. [Playwright Trace Viewer](https://playwright.dev/docs/trace-viewer) and [n8n executions](https://docs.n8n.io/workflows/executions/all-executions/) are cited from the [canvas](docs/canvas-workbench.md) and [field-card](docs/field-card-workbench.md) notes. Further designs in [design references](docs/design-references.md): [3d-force-graph](https://github.com/vasturiano/3d-force-graph), [rrweb](https://github.com/rrweb-io/rrweb), [OpenLineage](https://openlineage.io/docs/spec/facets/job-facets/lineage/), [Immer](https://github.com/immerjs/immer), [Zod](https://github.com/colinhacks/zod), [Ollama](https://github.com/ollama/ollama), [Jest](https://github.com/jestjs/jest), and [Storybook](https://github.com/storybookjs/storybook). No code from these references was copied into this project.
+
+The retired local-model note cites [cognee](https://github.com/topoteretes/cognee) and [fastembed-rs](https://github.com/Anush008/fastembed-rs). The current release does not embed either.
+
+This workbench does not automatically collect agent sessions, execute imported pages, or publish local project data.
 
 ## Tests
 
