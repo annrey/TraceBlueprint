@@ -43,6 +43,8 @@ An optional snapshot `capture` contains `pngBase64`, `width`, `height`, and `hot
 
 The contract accepts only raw Base64 PNG, no external URLs, HTML, or SVG. It bounds the encoded image to 1 MiB, dimensions to 4096 pixels per side, and hotspots to 1000. It compares the declared size with the PNG header and validates rectangles against that size; decoding the actual image remains the browser's responsibility. The index, inspect, and review reports do not copy the capture bytes.
 
+A problem-side capture is not a restored project tree. `readProblemStructure` in `web/src/problem-structure.ts` reads the capture and any candidate graph offered with it. The capture names no module, path, or import, and the reader does not decode the raster into modules. The result is `structure-not-restored`, with no modules and no edges. `structure-restored` would be that capture alone yielding the revision's modules and dependency edges and adding none. `structure-partial` would be a named subset, a named remainder, and no invented edge. A joined graph is neither of those results. `joined-unconfirmed`, a valid bundle, and a path status of `found` are different results. The 3D map draws logic that was selected or recorded. It does not invent a tree from a screenshot.
+
 ### What to borrow from open source
 
 | Reference | Reuse the idea | Do not assume |

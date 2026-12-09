@@ -5,6 +5,8 @@ import { CARD_SIZE, computeSceneLayout, type Vec3 } from './scene3dLayout';
 
 export type CameraPreset = 'hero' | 'top' | 'focus' | 'reset';
 
+// The map draws this slice. The nodes and edges are ones the snapshot
+// already selected or recorded. A capture is not a source of new modules.
 export type GraphSlice = {
   nodes: Node[];
   edges: Edge[];

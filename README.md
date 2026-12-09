@@ -1,8 +1,8 @@
 # Preview-Traceability
 
-Une planche de revue en 3D. On y sélectionne un objet, et le même identifiant reste quand on passe en 2D.
+Une visualisation et une carte 3D, pour comprendre la logique d'exécution et les principes d'un dépôt, d'un projet, d'un produit, ou de son code. La carte montre la logique sélectionnée ou enregistrée.
 
-Determine why it is here, when it was modified, and the basis for that change. The board opens in **3D**. **2D** is the flat reading of that same object. Frontend composition and backend logic stay in separate groups. A note is not a confirmed code link.
+A visualization and a 3D map, so a person can understand the runtime logic and principles behind a repository, an engineering project, a product, or its code. The 3D map shows logic that was actually selected or recorded. It does not invent a tree from a screenshot. A problem-side capture is not a restored project tree. The board opens in **3D**. **2D** is the flat reading of that same object. Frontend composition and backend logic stay in separate groups. A note is not a confirmed code link.
 
 La première démo est un prototype synthétique d'assemblage. Pas de vraies conversations, pas de journaux externes, pas d'identifiants, pas de données personnelles.
 
@@ -31,6 +31,7 @@ The current canvas runs its own synthetic fixture. Imported bundles represent se
 ## What does it *not* have?
 
 - A v1.0 release. Package **0.2.0** and bundle schema `"1.0.0"` are different numbers. See [project status](#whats-the-project-status).
+- A project tree restored from a problem-side capture or a screenshot. The 3D map shows logic that was selected or recorded.
 - Edits to the mapped target. Default mapping does not inject scripts, add SDKs, edit the target, attach a debugger, or execute imported HTML.
 - Execution of an imported page or of the mapped application. Only the built-in demo runs the synthetic assembly.
 - Automatic collection of agent sessions, hidden reasoning, or publication of local project data.
@@ -131,8 +132,11 @@ not create new branches. Unconfirmed links are explicitly counted.
 
 This is a graph-thinking reading aid: paths can split and reconnect rather
 than form a single tree. It does not generate ideas, infer rejected alternatives,
-or claim that a shared node proves causal influence. TraceBlueprint remains
-an independent local 3D map and evidence workbench.
+or claim that a shared node proves causal influence. TraceBlueprint is a
+local visualization and 3D map of logic that was selected or recorded, so a
+person can understand the runtime logic and principles behind a repository,
+an engineering project, a product, or its code. It does not invent a tree
+from a screenshot.
 
 ## Download or build a portable package
 

@@ -14,6 +14,7 @@ The list shape — a short named rule, the place it already lives, and a check �
    | --- | --- | --- |
    | Assembly observation, `web/src/assembly.ts` | `overlap`, `no-edge-contact`, `placed` | An overlapping candidate installed on the board |
    | Path query, `web/src/path-query.ts` | `found`, `no_path`, `inferred_only` | An unconfirmed `calls` chain treated as a declared path |
+   | Problem structure, `web/src/problem-structure.ts` | `structure-restored`, `structure-partial`, `structure-not-restored` | A joined graph of three ids read as the project tree |
    | Finding save, `web/src/finding-store.ts` | `saved`, `rejected`, `uncertain` | A lost POST acknowledgement treated as a stored finding |
    | Board save, `web/src/board.ts` | `saved`, `conflict`, `unavailable` | A note that changed since it was read, overwritten |
    | Archive read, `src/findings.rs` | bytes, `Missing`, `Unreadable`, `DigestMismatch` | An unreadable file reported as a missing archive |
@@ -50,6 +51,8 @@ The list shape — a short named rule, the place it already lives, and a check �
 State the outcome, the allowed side effect, and the named results before changing the logic. Then run the smallest check that can fail when the wrong name is returned.
 
 **Negative case.** Given only an inferred `calls` edge from the selected object to the right service, the path result is `inferred_only` with empty `nodes` and `edges`. `found` would name the service and still be the wrong result. `web/src/path-query.ts` rejects that payload in `isDeclaredPath`. A green render of the service name does not repair the status.
+
+A problem-side capture read by `readProblemStructure` is `structure-not-restored`, with empty modules and edges. The plausible joined graph — `module:index.html` `dependsOn` `module:src/main.tsx`, and a region `calls` that module — is the same shape for two different trees. Returning those ids as `structure-restored`, or as the present set of `structure-partial`, would be the wrong result. The 3D map still draws logic the snapshot selected or recorded. That drawing is not this read.
 
 ## Where the detail lives
 
