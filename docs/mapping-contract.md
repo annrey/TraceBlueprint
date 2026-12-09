@@ -45,6 +45,8 @@ The contract accepts only raw Base64 PNG, no external URLs, HTML, or SVG. It bou
 
 A problem-side capture is not a restored project tree. `readProblemStructure` in `web/src/problem-structure.ts` reads the capture and any candidate graph offered with it. The capture names no module, path, or import, and the reader does not decode the raster into modules. The result is `structure-not-restored`, with no modules and no edges. `structure-restored` would be that capture alone yielding the revision's modules and dependency edges and adding none. `structure-partial` would be a named subset, a named remainder, and no invented edge. A joined graph is neither of those results. `joined-unconfirmed`, a valid bundle, and a path status of `found` are different results. The 3D map draws logic that was selected or recorded. It does not invent a tree from a screenshot.
 
+`inspect` and `review` add `visualEvidence` beside that recorded logic. `visual-locator` is the hotspot rectangle for the selected object: `nodeId`, `x`, `y`, `width`, and `height`, in native pixels. `no-visual-locator` means this object has no hotspot. `locator-not-code-link` means a `codeLinks` entry repeated the hotspot id or the rectangle spelled `x,y,width,height`. That entry is not a code link. `inspect` omits it from `object.codeLinks`. The reports still do not copy `pngBase64`, and the rectangle does not add a module.
+
 ### What to borrow from open source
 
 | Reference | Reuse the idea | Do not assume |

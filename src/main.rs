@@ -567,6 +567,9 @@ struct ReviewReport<'a> {
     object: &'a Node,
     incoming_edges: Vec<&'a Edge>,
     outgoing_edges: Vec<&'a Edge>,
+    /// Where the selected object sits on a captured frame, beside the
+    /// recorded edges. A rectangle is not a code link.
+    visual_evidence: VisualEvidence,
     linked_record_ids: BTreeSet<&'a str>,
     /// Record IDs reachable only through importer-asserted (inferred)
     /// edges. They are related, but the relationship is not confirmed.
@@ -1725,6 +1728,134 @@ fn item_by_id<'a>(items: &'a Value, id: &str) -> Option<&'a Value> {
         .find(|item| item["id"].as_str() == Some(id))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct VisualLocator {
+    node_id: String,
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+}
+
+// A hotspot is where the selected object sits on the frame. Repeating
+// that place as a codeLinks path or symbol is `locator-not-code-link`,
+// not a source anchor. The report never copies pngBase64.
+#[derive(Serialize)]
+#[serde(tag = "result")]
+enum VisualEvidence {
+    #[serde(rename = "visual-locator")]
+    VisualLocator { locator: VisualLocator },
+    #[serde(rename = "no-visual-locator")]
+    NoVisualLocator,
+    #[serde(rename = "locator-not-code-link")]
+    LocatorNotCodeLink { locator: VisualLocator },
+}
+
+fn rectangle_spelling(locator: &VisualLocator) -> String {
+    format!(
+        "{},{},{},{}",
+        locator.x, locator.y, locator.width, locator.height
+    )
+}
+
+fn code_link_repeats_locator(path: &str, symbol: &str, locator: &VisualLocator) -> bool {
+    let rectangle = rectangle_spelling(locator);
+    path == locator.node_id || symbol == locator.node_id || path == rectangle || symbol == rectangle
+}
+
+fn classify_visual_evidence(locator: Option<VisualLocator>, links: &[(&str, &str)]) -> VisualEvidence {
+    let Some(locator) = locator else {
+        return VisualEvidence::NoVisualLocator;
+    };
+    if links
+        .iter()
+        .any(|(path, symbol)| code_link_repeats_locator(path, symbol, &locator))
+    {
+        VisualEvidence::LocatorNotCodeLink { locator }
+    } else {
+        VisualEvidence::VisualLocator { locator }
+    }
+}
+
+fn locator_from_version(version: &Value, object_id: &str) -> Option<VisualLocator> {
+    let hotspots = version.get("capture")?.get("hotspots")?.as_array()?;
+    for entry in hotspots {
+        if entry.get("nodeId").and_then(Value::as_str) != Some(object_id) {
+            continue;
+        }
+        let number = |key: &str| -> Option<u32> {
+            u32::try_from(entry.get(key)?.as_u64()?).ok()
+        };
+        return Some(VisualLocator {
+            node_id: object_id.to_string(),
+            x: number("x")?,
+            y: number("y")?,
+            width: number("width")?,
+            height: number("height")?,
+        });
+    }
+    None
+}
+
+fn code_link_pairs(object: &Value) -> Vec<(&str, &str)> {
+    object
+        .get("codeLinks")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|link| {
+            Some((
+                link.get("path")?.as_str()?,
+                link.get("symbol")?.as_str()?,
+            ))
+        })
+        .collect()
+}
+
+fn without_locator_code_links(object: &Value, locator: &VisualLocator) -> Value {
+    let mut object = object.clone();
+    let empty = {
+        let Some(links) = object.get_mut("codeLinks").and_then(Value::as_array_mut) else {
+            return object;
+        };
+        links.retain(|link| match (
+            link.get("path").and_then(Value::as_str),
+            link.get("symbol").and_then(Value::as_str),
+        ) {
+            (Some(path), Some(symbol)) => !code_link_repeats_locator(path, symbol, locator),
+            _ => true,
+        });
+        links.is_empty()
+    };
+    if empty {
+        if let Some(map) = object.as_object_mut() {
+            map.remove("codeLinks");
+        }
+    }
+    object
+}
+
+fn visual_evidence_for(capture: Option<&capture::Capture>, node: &Node) -> VisualEvidence {
+    let locator = capture.and_then(|capture| capture.locator_for(&node.id)).map(
+        |(node_id, x, y, width, height)| VisualLocator {
+            node_id,
+            x,
+            y,
+            width,
+            height,
+        },
+    );
+    let links: Vec<(&str, &str)> = node
+        .code_links
+        .as_deref()
+        .unwrap_or(&[])
+        .iter()
+        .map(|link| (link.path.as_str(), link.symbol.as_str()))
+        .collect();
+    classify_visual_evidence(locator, &links)
+}
+
 fn inspect(bundle: &Value, version_id: &str, object_id: &str) -> Result<Value, String> {
     let version = item_by_id(&bundle["versions"], version_id)
         .ok_or_else(|| format!("unknown version id: {version_id}"))?;
@@ -1737,11 +1868,17 @@ fn inspect(bundle: &Value, version_id: &str, object_id: &str) -> Result<Value, S
             .filter(|edge| edge[field].as_str() == Some(object_id))
             .collect::<Vec<_>>()
     };
+    let evidence = classify_visual_evidence(locator_from_version(version, object_id), &code_link_pairs(object));
+    let object = match &evidence {
+        VisualEvidence::LocatorNotCodeLink { locator } => without_locator_code_links(object, locator),
+        VisualEvidence::VisualLocator { .. } | VisualEvidence::NoVisualLocator => object.clone(),
+    };
     Ok(serde_json::json!({
         "versionId": version_id,
         "object": object,
         "incomingEdges": incident("to"),
         "outgoingEdges": incident("from"),
+        "visualEvidence": evidence,
     }))
 }
 
@@ -2349,6 +2486,7 @@ fn review_with_comparison<'a>(
         LinkStatus::DirectLinksFound
     };
     let later_reproduction = compare_later_reproduction(&finding, reproduction);
+    let visual_evidence = visual_evidence_for(version.capture.as_ref(), object);
     Ok(ReviewReport {
         schema_version: 1,
         version_id: &version.id,
@@ -2356,6 +2494,7 @@ fn review_with_comparison<'a>(
         object,
         incoming_edges,
         outgoing_edges,
+        visual_evidence,
         linked_record_ids,
         unconfirmed_record_ids,
         link_status,
@@ -4198,6 +4337,144 @@ mod tests {
         );
         assert!(inspect(&bundle, "v2", "unknown").is_err());
         assert!(inspect(&bundle, "v3", "c").is_err());
+        assert_eq!(result["visualEvidence"]["result"], "no-visual-locator");
+        assert!(result["visualEvidence"].get("locator").is_none());
+    }
+
+    #[test]
+    fn inspect_and_review_report_the_frame_rectangle_beside_recorded_logic() {
+        let bytes = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/captured-orders.bundle.json"),
+        )
+        .unwrap();
+        let bundle: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        let ready = inspect(&bundle, "captured-orders-v1", "target:review-ready").unwrap();
+        assert_eq!(ready["visualEvidence"]["result"], "visual-locator");
+        assert_eq!(
+            ready["visualEvidence"]["locator"],
+            serde_json::json!({"nodeId":"target:review-ready","x":606,"y":300,"width":127,"height":80})
+        );
+        assert_eq!(ready["outgoingEdges"][0]["to"], "service:review-ready");
+        assert_eq!(ready["outgoingEdges"][0]["type"], "calls");
+        let ready_text = ready.to_string();
+        assert!(!ready_text.contains("pngBase64"));
+        assert!(!ready_text.contains("iVBORw0KGgo"));
+        let service = inspect(&bundle, "captured-orders-v1", "service:review-ready").unwrap();
+        assert_eq!(service["visualEvidence"]["result"], "no-visual-locator");
+        assert!(service["visualEvidence"].get("locator").is_none());
+        assert_eq!(
+            service["object"]["source"],
+            "examples/captured-orders.logic.mjs :: reviewReady"
+        );
+
+        validate(&bytes).unwrap();
+        let typed: super::Bundle = serde_json::from_slice(&bytes).unwrap();
+        let finding = serde_json::json!({
+            "schemaVersion":1,
+            "anchor":{"snapshotId":"captured-orders-v1","objectId":"target:review-ready"},
+            "title":"Where is Review","reproduction":"Open the frame","expected":"The lower Review","actual":"The lower Review"
+        });
+        let report = serde_json::to_value(
+            review(&typed, &bytes, &serde_json::to_vec(&finding).unwrap()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(report["visualEvidence"]["result"], "visual-locator");
+        assert_eq!(report["visualEvidence"]["locator"]["nodeId"], "target:review-ready");
+        assert_eq!(report["outgoingEdges"][0]["to"], "service:review-ready");
+        assert!(!report.to_string().contains("pngBase64"));
+    }
+
+    #[test]
+    fn a_visual_locator_used_as_a_code_link_is_not_a_code_link() {
+        const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1sAAAAASUVORK5CYII=";
+        let hidden = "bW9kdWxlOnNyYy9tYWluLnRzeA==";
+        let bundle = serde_json::json!({
+            "schemaVersion":1,
+            "versions":[{
+                "id":"v1","label":"Frame",
+                "nodes":[
+                    {"id":"target:promoted","label":"Promoted","kind":"target",
+                     "codeLinks":[{"path":"target:promoted","symbol":"promotedSymbol"}]},
+                    {"id":"target:mixed","label":"Mixed","kind":"target",
+                     "codeLinks":[
+                        {"path":"src/ready.ts","symbol":"reviewReady"},
+                        {"path":"src/place.ts","symbol":"0,0,1,1"}
+                     ]},
+                    {"id":"target:recorded","label":"Recorded","kind":"target",
+                     "codeLinks":[{"path":"src/ready.ts","symbol":"reviewReady"}]},
+                    {"id":"service:logic","label":"Logic","kind":"service"}
+                ],
+                "edges":[
+                    {"from":"target:promoted","to":"service:logic","type":"calls"},
+                    {"from":"target:mixed","to":"service:logic","type":"calls"},
+                    {"from":"target:recorded","to":"service:logic","type":"calls"}
+                ],
+                "capture":{
+                    "pngBase64":hidden,
+                    "width":1,"height":1,
+                    "hotspots":[
+                        {"nodeId":"target:promoted","x":0,"y":0,"width":1,"height":1},
+                        {"nodeId":"target:mixed","x":0,"y":0,"width":1,"height":1},
+                        {"nodeId":"target:recorded","x":0,"y":0,"width":1,"height":1}
+                    ]
+                }
+            }]
+        });
+        let promoted = inspect(&bundle, "v1", "target:promoted").unwrap();
+        assert_eq!(promoted["visualEvidence"]["result"], "locator-not-code-link");
+        assert_eq!(promoted["visualEvidence"]["locator"]["nodeId"], "target:promoted");
+        assert!(promoted["object"].get("codeLinks").is_none());
+        assert_eq!(promoted["outgoingEdges"][0]["to"], "service:logic");
+        assert_eq!(promoted["outgoingEdges"][0]["type"], "calls");
+        let promoted_text = promoted.to_string();
+        assert!(!promoted_text.contains("promotedSymbol"));
+        assert!(!promoted_text.contains("module:src/main.tsx"));
+        assert!(!promoted_text.contains(hidden));
+        assert!(!promoted_text.contains("pngBase64"));
+        assert_ne!(promoted["visualEvidence"]["result"], "visual-locator");
+
+        let mixed = inspect(&bundle, "v1", "target:mixed").unwrap();
+        assert_eq!(mixed["visualEvidence"]["result"], "locator-not-code-link");
+        assert_eq!(
+            mixed["object"]["codeLinks"],
+            serde_json::json!([{"path":"src/ready.ts","symbol":"reviewReady"}])
+        );
+        assert!(!mixed.to_string().contains("0,0,1,1"));
+        assert!(!mixed.to_string().contains("src/place.ts"));
+
+        let recorded = inspect(&bundle, "v1", "target:recorded").unwrap();
+        assert_eq!(recorded["visualEvidence"]["result"], "visual-locator");
+        assert_eq!(
+            recorded["object"]["codeLinks"],
+            serde_json::json!([{"path":"src/ready.ts","symbol":"reviewReady"}])
+        );
+
+        let valid = bundle.clone();
+        // The hidden raster is not a PNG. Review uses a capture that validates,
+        // so the same refusal is checked on a rectangle the schema accepts.
+        let mut reviewed = valid;
+        reviewed["versions"][0]["capture"]["pngBase64"] = serde_json::Value::String(PNG.to_string());
+        let bytes = serde_json::to_vec(&reviewed).unwrap();
+        validate(&bytes).unwrap();
+        let typed: super::Bundle = serde_json::from_slice(&bytes).unwrap();
+        let finding = serde_json::json!({
+            "schemaVersion":1,
+            "anchor":{"snapshotId":"v1","objectId":"target:promoted"},
+            "title":"Where","reproduction":"Look","expected":"Corner","actual":"Corner"
+        });
+        let report = serde_json::to_value(
+            review(&typed, &bytes, &serde_json::to_vec(&finding).unwrap()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(report["visualEvidence"]["result"], "locator-not-code-link");
+        assert_eq!(report["visualEvidence"]["locator"]["x"], 0);
+        assert!(report["object"].get("codeLinks").is_none());
+        assert_eq!(report["outgoingEdges"][0]["to"], "service:logic");
+        let report_text = report.to_string();
+        assert!(!report_text.contains("promotedSymbol"));
+        assert!(!report_text.contains("pngBase64"));
+        assert!(!report_text.contains(PNG));
+        assert!(!report_text.contains("module:src/main.tsx"));
     }
 
     #[test]
