@@ -10,12 +10,14 @@ Package version 0.2.0. This is not a v1.0 release. Product v1.0 stays on hold un
 
 The workbench exports one new snapshot from a selected capture region and a selected scan. The proposed link stays unconfirmed. Confirmation is a later explicit act. The join reads the capture already open and the scan file the reviewer selected. It does not modify the target. The embedded ranker stays retired.
 
+CI produces the portable archive for Windows x86-64 the same way it produces the Linux x86-64 and macOS arm64 archives. The Actions artifact is `preview-provenance-windows-x86_64`. The archive file is `preview-provenance-0.2.0-windows-x86_64.tar.gz`.
+
 ### Not closed by this version
 
 - This note does not create a git tag or a signature.
 - V1. An unfamiliar reviewer has not been timed from a capture to a confirmed link.
 - V4. An independent project and a second reviewer have not completed the handoff.
-- V5 remainder. The same handoff has no receipt on a platform other than the earlier Linux candidate.
+- V5 remainder. The Windows archive runs the same smoke and handoff scripts in CI. A signature, an installer, and a stored handoff receipt for that package remain open.
 
 ## [0.1.0] - 2026-12-08
 

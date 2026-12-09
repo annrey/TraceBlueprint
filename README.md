@@ -86,10 +86,10 @@ an independent local 3D map and evidence workbench.
 
 ## Download or build a portable package
 
-Open a successful [CI run](https://github.com/annrey/TraceBlueprint/actions/workflows/ci.yml) and download its platform artifact. The candidate targets are macOS arm64 and Linux x86-64 (built on Ubuntu 22.04). Unzip the GitHub Actions download to get the versioned `.tar.gz` and its `.sha256` file. The binary requires no Rust or Node.js installation.
+Open a successful [CI run](https://github.com/annrey/TraceBlueprint/actions/workflows/ci.yml) and download its platform artifact. The candidate targets are macOS arm64, Linux x86-64 (built on Ubuntu 22.04), and Windows x86-64 (built on Windows Server 2022). The Windows artifact is `preview-provenance-windows-x86_64`. Unzip the GitHub Actions download to get the versioned `.tar.gz` and its `.sha256` file. The binary requires no Rust or Node.js installation.
 
 ```sh
-# macOS arm64 example. For Linux use linux-x86_64 in the filename.
+# macOS arm64 example. For Linux use linux-x86_64. For Windows use windows-x86_64 and run preview-provenance.exe.
 archive=preview-provenance-0.2.0-darwin-arm64.tar.gz
 shasum -a 256 -c "$archive.sha256"
 tar -xzf "$archive"
@@ -99,7 +99,7 @@ cd "${archive%.tar.gz}"
 
 Open the loopback URL printed by the executable. Keep `web/dist` and `examples` beside it. The package also includes the project license, third-party notices, [release notes](docs/release-notes/0.2.0.md), and build metadata. These candidate artifacts have no publisher signature or macOS notarization.
 
-To build and test an archive locally on either candidate platform:
+To build and test an archive locally on a candidate platform:
 
 ```sh
 npm --prefix web ci

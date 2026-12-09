@@ -6,15 +6,26 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 PACKAGE_VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -n 1)
 VERSION="${VERSION:-$PACKAGE_VERSION}"
 RELEASE_NOTES="$ROOT/docs/release-notes/$PACKAGE_VERSION.md"
-OS=$(uname -s | tr '[:upper:]' '[:lower:]')
-ARCH=$(uname -m)
+# Git Bash reports MINGW64_NT-* or MSYS_NT-*. The archive name stays
+# windows-x86_64, matching linux-x86_64 and darwin-arm64.
+case "$(uname -s)" in
+  Darwin) OS=darwin ;;
+  Linux) OS=linux ;;
+  MINGW*|MSYS*|CYGWIN*|Windows*) OS=windows ;;
+  *) echo "unsupported package platform: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64|AMD64) ARCH=x86_64 ;;
+  arm64|aarch64) ARCH=arm64 ;;
+  *) echo "unsupported package architecture: $(uname -m)" >&2; exit 1 ;;
+esac
 
 case "$VERSION" in
   ''|*[!a-zA-Z0-9.+-]*) echo "invalid package version: $VERSION" >&2; exit 1 ;;
 esac
 
 BINARY="$ROOT/target/$PROFILE/preview-provenance"
-if [ ! -x "$BINARY" ] && [ -x "$BINARY.exe" ]; then
+if [ -f "$BINARY.exe" ]; then
   BINARY="$BINARY.exe"
 fi
 
