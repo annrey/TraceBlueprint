@@ -6,7 +6,7 @@ Only the pinned package version is supported. The bundle schema version `"1.0.0"
 
 | Version | Supported |
 | --- | --- |
-| 0.1.0 | yes |
+| 0.2.0 | yes |
 
 No earlier package version is published. This package version is not a v1.0 release.
 

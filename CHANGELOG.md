@@ -2,6 +2,21 @@
 
 Package versions of Preview-Traceability (`preview-provenance`). This is not a v1.0 release. The bundle schema version `"1.0.0"` is a separate contract and is not a package version.
 
+## [0.2.0] - 2026-12-09
+
+Package version 0.2.0. This is not a v1.0 release. Product v1.0 stays on hold under [the RPD gates](docs/rpd.md#v10-release-criteria). The version strings in `Cargo.toml`, `web/package.json`, `plugin.json`, and `.codex-plugin/plugin.json` are `0.2.0`.
+
+### Joined draft
+
+The workbench exports one new snapshot from a selected capture region and a selected scan. The proposed link stays unconfirmed. Confirmation is a later explicit act. The join reads the capture already open and the scan file the reviewer selected. It does not modify the target. The embedded ranker stays retired.
+
+### Not closed by this version
+
+- This note does not create a git tag or a signature.
+- V1. An unfamiliar reviewer has not been timed from a capture to a confirmed link.
+- V4. An independent project and a second reviewer have not completed the handoff.
+- V5 remainder. The same handoff has no receipt on a platform other than the earlier Linux candidate.
+
 ## [0.1.0] - 2026-12-08
 
 First pinned package version. The version strings in `Cargo.toml`, `web/package.json`, `plugin.json`, and `.codex-plugin/plugin.json` are `0.1.0`. Product v1.0 stays on hold under [the RPD gates](docs/rpd.md#v10-release-criteria).

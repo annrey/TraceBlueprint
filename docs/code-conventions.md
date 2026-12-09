@@ -22,7 +22,7 @@ The list shape â€” a short named rule, the place it already lives, and a check â
 
 8. **Tests use synthetic fixtures and the runners already in CI.** Web units are `web/test/*.test.mjs` under `node:test`. CLI contracts are `tests/*.mjs`. Rust units sit in `#[cfg(test)]` modules, with `tests/offline_walkthrough.rs` as the integration crate. Examples under `examples/` are synthetic. A test names the wrong outcome as well as the right one: `web/test/graph.test.mjs` checks that an empty `codeLinks` list produces "No source anchor recorded".
 
-9. **Package version and bundle schema version are different numbers.** `Cargo.toml` and `web/package.json` are `0.1.0`. Writers emit bundle `schemaVersion` `"1.0.0"`. A convention change does not retag the repository and does not call the package v1.0. The gates for that release stay in [the RPD](rpd.md#v10-release-criteria).
+9. **Package version and bundle schema version are different numbers.** `Cargo.toml` and `web/package.json` are `0.2.0`. Writers emit bundle `schemaVersion` `"1.0.0"`. A convention change does not retag the repository and does not call the package v1.0. The gates for that release stay in [the RPD](rpd.md#v10-release-criteria).
 
 10. **Derivation stays out of the DOM shell.** `web/src/inspector.ts` builds the detail model; `web/src/main.ts` and `web/src/views/` write the DOM. Command behavior in Rust lives in the module named for it (`scan`, `impact`, `findings`, `path_query`). The shared bundle types still live in `src/main.rs`.
 
