@@ -20,6 +20,8 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Test
         run: cargo test --locked
+      - name: Repository boundary
+        run: cargo test --locked --test repository_boundary
       - name: Build
         run: cargo build --locked
       - name: Install web assets
@@ -54,6 +56,8 @@ jobs:
         run: npm --prefix web ci
       - name: Test
         run: npm --prefix web test
+      - name: Repository boundary
+        run: npm --prefix web run boundary
       - name: Build
         run: npm --prefix web run build
 

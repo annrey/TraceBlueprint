@@ -47,6 +47,7 @@ Pick one new or edited function and name its result states before reading the im
 
 ## Where the detail lives
 
+- [Repository boundary](repository-boundary.md) — the dependency direction for this repository and the checks that refuse a crossing.
 - [Relation consistency](relation-consistency.md) — one edge lifecycle, one locator rule, CLI/HTTP parity.
 - [CLI contract](cli-contract.md) — envelope, status, and error codes.
 - [Stepwise verification](stepwise-review.md) — what to record when a change is reviewed.
