@@ -6,7 +6,7 @@ The list shape — a short named rule, the place it already lives, and a check �
 
 ## Invariants
 
-1. **Leave the target untouched.** Default mapping reads the artifact or source the user selected. It does not inject a script, add an SDK, edit the target, attach a debugger, or execute imported HTML. `scan` drafts a bundle from a TypeScript or JavaScript tree and does not run that tree. The runnable demo is the synthetic assembly. `isAssemblySnapshot` in `web/src/assembly.ts` requires preview mode `assembly-demo`, snapshot `v2`, and the built-in assembly node ids. A note cannot confirm a code link: `AnnotationTask` fixes `confirmsEdge` to `false` in `web/src/board.ts`.
+1. **Leave the target untouched.** Default mapping reads the artifact or source the user selected. It does not inject a script, add an SDK, edit the target, attach a debugger, or execute imported HTML. `scan` drafts a bundle from a TypeScript or JavaScript tree and does not run that tree. `readArchitecture` reads selected source texts and returns its report. It does not write the reading back into the selected tree. The runnable demo is the synthetic assembly. `isAssemblySnapshot` in `web/src/assembly.ts` requires preview mode `assembly-demo`, snapshot `v2`, and the built-in assembly node ids. A note cannot confirm a code link: `AnnotationTask` fixes `confirmsEdge` to `false` in `web/src/board.ts`.
 
 2. **Name the result. Keep independent outcomes separate.** The implementations already use distinct names:
 
@@ -16,6 +16,7 @@ The list shape — a short named rule, the place it already lives, and a check �
    | Path query, `web/src/path-query.ts` | `found`, `no_path`, `inferred_only` | An unconfirmed `calls` chain treated as a declared path |
    | Problem structure, `web/src/problem-structure.ts` | `structure-restored`, `structure-partial`, `structure-not-restored` | A joined graph of three ids read as the project tree |
    | Visual evidence, `src/main.rs` | `visual-locator`, `no-visual-locator`, `locator-not-code-link` | A frame rectangle reported as a `codeLinks` path or symbol |
+   | Architecture reading, `web/src/architecture-reading.ts` | `boundary-held`, `boundary-missing`, `dependency-cycle`, `god-object`, `ball-of-mud` | A tidy directory, a schema-valid bundle, `joined-unconfirmed`, a found path, or `visual-locator` read as a held boundary |
    | Finding save, `web/src/finding-store.ts` | `saved`, `rejected`, `uncertain` | A lost POST acknowledgement treated as a stored finding |
    | Board save, `web/src/board.ts` | `saved`, `conflict`, `unavailable` | A note that changed since it was read, overwritten |
    | Archive read, `src/findings.rs` | bytes, `Missing`, `Unreadable`, `DigestMismatch` | An unreadable file reported as a missing archive |
@@ -56,6 +57,8 @@ State the outcome, the allowed side effect, and the named results before changin
 A problem-side capture read by `readProblemStructure` is `structure-not-restored`, with empty modules and edges. The plausible joined graph — `module:index.html` `dependsOn` `module:src/main.tsx`, and a region `calls` that module — is the same shape for two different trees. Returning those ids as `structure-restored`, or as the present set of `structure-partial`, would be the wrong result. The 3D map still draws logic the snapshot selected or recorded. That drawing is not this read.
 
 A hotspot read as visual evidence is `visual-locator` with the rectangle, or `no-visual-locator` when that object has no hotspot. A `codeLinks` entry whose path or symbol is the hotspot id, or the rectangle spelled `x,y,width,height`, is `locator-not-code-link`. `visual-locator` would keep that entry and still be the wrong result. `inspect` omits the entry. The report does not copy `pngBase64` and does not add a module from the raster.
+
+A tidy `src/ui`, `src/application`, `src/domain` tree whose screen imports domain directly is `boundary-missing`. The same shape with an allowed cycle is `dependency-cycle`, and that cycle is not `ball-of-mud`. A tidy `features/` tree with no named boundary is `ball-of-mud`. `boundary-held` would accept the folders and still be the wrong result. A capture with no dependency facts stays `structure-not-restored`. The reading stays `unconfirmed`, is not a `Relation`, and is not written into the selected tree. A long file with one responsibility is not `god-object`.
 
 ## Where the detail lives
 
