@@ -176,6 +176,7 @@ The script checks the archive checksum and runs the launch and handoff tests on 
 - [Non-invasive mapping plan](docs/mapping-contract.md)
 - [Code conventions](docs/code-conventions.md)
 - [Logic construction](docs/logic-construction.md)
+- [Repository boundary](docs/repository-boundary.md)
 - [Historical local-model experiment](docs/local-model-candidate-mapping.md)
 - [Agent integration proposal](docs/agent-integration.md)
 
@@ -254,7 +255,7 @@ flowchart LR
 
 Thanks to the open-source projects this repository depends on or cites. Each item below is a dependency, a design cited in `docs/`, or the reference used to shape [code conventions](docs/code-conventions.md) and [logic construction](docs/logic-construction.md).
 
-**Direct dependencies.** Thanks to [Vite](https://github.com/vitejs/vite), [Mermaid](https://github.com/mermaid-js/mermaid), [Three.js](https://github.com/mrdoob/three.js), and [Axum](https://github.com/tokio-rs/axum), all MIT-licensed, for the frontend toolchain, diagrams, 3D rendering, and Rust HTTP routing. Scan parses selected sources with [tree-sitter](https://github.com/tree-sitter/tree-sitter) and [tree-sitter-typescript](https://github.com/tree-sitter/tree-sitter-typescript). Cargo and npm lockfiles identify the resolved dependency versions, including Mermaid's layout libraries; dependencies retain their own licenses. `scripts/portable-notices.mjs` prints that inventory for a portable package.
+**Direct dependencies.** Thanks to [Vite](https://github.com/vitejs/vite), [Mermaid](https://github.com/mermaid-js/mermaid), [Three.js](https://github.com/mrdoob/three.js), and [Axum](https://github.com/tokio-rs/axum), all MIT-licensed, for the frontend toolchain, diagrams, 3D rendering, and Rust HTTP routing. Scan parses selected sources with [tree-sitter](https://github.com/tree-sitter/tree-sitter) and [tree-sitter-typescript](https://github.com/tree-sitter/tree-sitter-typescript). Cargo and npm lockfiles identify the resolved dependency versions, including Mermaid's layout libraries; dependencies retain their own licenses. `scripts/portable-notices.mjs` prints that inventory for a portable package. [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) and [archunit](https://github.com/LukasNiessen/ArchUnitRust) check the [repository boundary](docs/repository-boundary.md). That record follows [MADR](https://github.com/adr/madr). It does not copy the [bulletproof-react](https://github.com/alan2207/bulletproof-react) `features/` tree or the [universal-dev-standards](https://github.com/AsiaOstrich/universal-dev-standards) directory.
 
 **Cited designs and integrations.** [OpenCode](https://github.com/anomalyco/opencode) is the session-export reference for the OpenCode importer. [Understand Anything](https://github.com/Egonex-AI/Understand-Anything) informed layered exploration in the [classified graph](docs/classified-graph.md). [Craft Anything](https://github.com/storytold/craft-anything) (MIT or Apache-2.0) informed keeping a working prototype, captured evidence, and verification checks apart. [Penpot](https://github.com/penpot/penpot) (MPL-2.0) is the interaction comparison in [penpot-gap](docs/penpot-gap.md). [Superpowers](https://github.com/obra/superpowers) is the packaging approach cited in [Codex integration](docs/codex-integration.md); its code and hooks are not imported. [icm-architect](https://github.com/RinDig/icm-architect) (MIT) is the reference for how the two convention documents are written: a named default, a check, and a pointer to the detail. Those documents do not adopt its workspace rules. These are references, not bundled code or claims of format compatibility.
 
@@ -268,7 +269,9 @@ This workbench does not automatically collect agent sessions, execute imported p
 
 ```sh
 npm --prefix web test
+npm --prefix web run boundary
 cargo test --locked
+cargo test --locked --test repository_boundary
 ```
 
 `web/test/*.test.mjs` covers assembly legality and read-only imports, canvas tool intents and link direction, capture/hotspot validation, finding export fields, graph traversal and the neighborhood slice, the impact and index API contracts, and 3D scene layout (Z-plane order, dense packing, multi-edge lanes, self-loop routing). The Rust suite covers bundle validation and the index/impact paths.
