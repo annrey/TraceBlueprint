@@ -1,4 +1,4 @@
-# Preview-Traceability v0.1: Product Specification
+# Preview-Traceability 0.2.0: Product Specification
 
 Agents use this repository to read the 3D map as evidence of where a problem sits, from the visual side. The map shows logic that was selected or recorded, plus a visual locator. A problem-side capture is not a restored tree, and the map does not invent modules from a screenshot. Start from a button or a flow node to inspect its rules and evidence, or start from evidence to inspect its impact. The workbench does not generate designs or collect sessions in the background.
 

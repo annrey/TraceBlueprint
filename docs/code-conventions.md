@@ -30,7 +30,7 @@ The list shape â€” a short named rule, the place it already lives, and a check â
 
 | What differs | Dominant pattern to follow | What remains |
 | --- | --- | --- |
-| Import suffix | Extensionless in source. 186 relative imports have no suffix; 28 use `.ts`, across 14 modules. | `web/src/canvas.ts`, `web/src/compare.ts`, and `web/src/viewpoint.ts` mix both forms in one file. The other `.ts` imports are consistent inside their file, including `web/src/inspector.ts`, `web/src/views/compare-panel.ts`, and `web/src/views/path-copy.ts`. Leave a file's suffix until that file is already being edited. Tests keep `.ts`. |
+| Import suffix | Extensionless in source. 187 relative imports have no suffix; 32 use `.ts`, across 15 modules. | `web/src/canvas.ts`, `web/src/compare.ts`, and `web/src/viewpoint.ts` mix both forms in one file. `web/src/capture-join.ts` uses `.ts` for all four of its relative imports. The other `.ts` imports are consistent inside their file, including `web/src/inspector.ts`, `web/src/views/compare-panel.ts`, and `web/src/views/path-copy.ts`. Leave a file's suffix until that file is already being edited. Tests keep `.ts`. |
 | TypeScript spacing | Spaced form for a new file. | `web/src/assembly.ts`, `web/src/capture.ts`, `web/src/impact.ts`, `web/src/mermaid.ts`, and `web/src/project-index.ts` are compact. `web/src/graph.ts` and `web/src/path-query.ts` mix both. Match the surrounding lines. |
 | `use` placement | Top of the Rust module. | `src/main.rs` places `use sha2` and `use tower_http` after the strict-object deserializer. Leave that block in place. |
 | File name case | kebab-case for a new multi-word TypeScript file. | `web/src/scene3dLayout.ts` is camelCase beside `web/src/scene3d.ts`. |
