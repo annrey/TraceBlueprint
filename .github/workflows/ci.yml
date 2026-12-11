@@ -16,6 +16,8 @@ jobs:
           node-version: "22"
       - name: Release version pin
         run: node tests/release-version-pin.mjs
+      - name: Example conventions
+        run: node --test tests/example-conventions.mjs
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Test
