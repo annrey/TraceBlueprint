@@ -51,5 +51,7 @@ assert.equal(portable.extensions['com.openai'].requires_local_executor, true);
 assert(market.plugins.some(p => p.name === codex.name && p.source.source === 'local'));
 assert.equal(codex.mcpServers, undefined);
 assert.equal(codex.hooks, undefined);
-assert(readFileSync('skills/session-decision-trace/SKILL.md', 'utf8').includes('session-decisions codex'));
+const sessionSkill = readFileSync('skills/session-decision-trace/SKILL.md', 'utf8');
+assert.match(sessionSkill, /node bin\/traceblueprint\.mjs/);
+assert.doesNotMatch(sessionSkill, /session-decisions|preview-provenance serve/);
 console.log('session-decision CLI, workbench evidence roles, and static plugin metadata: PASS');
