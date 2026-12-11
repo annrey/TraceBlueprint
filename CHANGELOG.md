@@ -10,6 +10,10 @@ Package version 0.2.0. This is not a v1.0 release. Product v1.0 stays on hold un
 
 The workbench exports one new snapshot from a selected capture region and a selected scan. The proposed link stays unconfirmed. Confirmation is a later explicit act. The join reads the capture already open and the scan file the reviewer selected. It does not modify the target. The embedded ranker stays retired.
 
+### Confinement trial
+
+`sandbox` is off unless the caller passes `--mode on`. The default result is `sandbox-off`. `sandbox-held` requires that mode and a throwaway directory outside the selected target. The trial writes only inside that directory. A mode that looks on and still reaches the target is `sandbox-refused`. The trial does not run the reviewed project, does not inject into it, and does not call a provider API. It does not add Docker, E2B, or Daytona. `serve` stays on loopback. A screenshot stays `structure-not-restored`. This trial is not a v1.0 release. The package stays 0.2.0. The ranker stays retired.
+
 CI produces the portable archive for Windows x86-64 the same way it produces the Linux x86-64 and macOS arm64 archives. The Actions artifact is `preview-provenance-windows-x86_64`. The archive file is `preview-provenance-0.2.0-windows-x86_64.tar.gz`.
 
 ### Not closed by this version

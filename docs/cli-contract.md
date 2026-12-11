@@ -84,6 +84,8 @@ Stable codes are: `invalid_usage`, `invalid_input`, `input_unreadable`, `input_t
 
 The retired `cache-candidate-model` and `map-candidates` commands return `unavailable` before reading inputs or touching a cache, even with legacy options. Use `scan` for local static facts and invoke Codex explicitly for AI assistance. Existing mapping evidence remains readable.
 
+`sandbox [--mode on --target <dir> --throwaway <dir>]` is a separate trial. Without `--mode on` the result is `sandbox-off`, including when `--mode off` is set and when the throwaway path sits inside the target. The command does not open those directories. `sandbox-held` requires the mode token `on` and a throwaway directory outside the target. The process may write `sandbox-probe.txt` in that directory. `sandbox-refused` means the mode is `on`, or the mode token only looks on (`ON`, `true`, `sandbox`, `1`, `enabled`), and the throwaway path still reaches the target: it is the target, it is inside the target, it contains the target, or it is a symlink to the target. `reason` is `touches-target`, `escape`, or `unconfined`. The trial does not run the reviewed project, does not inject into it, and does not call a provider API. `serve` is unchanged and still binds loopback. A problem-side capture stays `structure-not-restored`. The package stays 0.2.0.
+
 ## Legacy escape
 
 `preview-provenance --output-format legacy <command> ...` preserves the pre-envelope success shape closely enough for migration: JSON commands print the unwrapped result, `validate` prints `Valid bundle`, scan warnings go to stderr, and `serve` prints `Preview available at ...`. The global flag must appear before the command.

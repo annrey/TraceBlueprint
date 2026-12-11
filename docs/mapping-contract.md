@@ -89,3 +89,13 @@ The caller names the boundary. Layers are listed outer first and inner last. A m
 These five readings are not a `Relation`. A validated bundle still has the same nine relations. If a caller later records one of these imports on a snapshot, that edge is inferred `dependsOn` and has no `confirmation`.
 
 A tidy directory, a bundle whose `schemaVersion` is `"1.0.0"`, `joined-unconfirmed`, a path status of `found`, and `visual-locator` are not `boundary-held`. A problem-side capture with no dependency facts stays `structure-not-restored`. The reading does not restore the selected tree. It is not a ranker score. `cache-candidate-model` and `map-candidates` stay `unavailable`. This report does not close the 0.3 timing gate, the 0.4 independent-project gate, or the 0.5 signature gate, and it is not a v1.0 release. The package stays 0.2.0 and the bundle schema stays `"1.0.0"`.
+
+## Trial confinement
+
+The default above stays in force. `sandbox` in `src/sandbox.rs` is a separate trial, and it is off unless the caller passes `--mode on`. The default result is `sandbox-off`: the command does not open the target, does not write a probe, and does not start a process. A throwaway path that already sits inside the target does not turn the trial on.
+
+`sandbox-held` requires that explicit mode and a process whose filesystem capability is a throwaway directory outside the target. The capability is a `cap-std` directory opened at the canonical throwaway path. The trial may write `sandbox-probe.txt` there and nowhere else. It does not run the reviewed project, does not inject into it, and does not call a provider API. Docker, E2B, and Daytona are not dependencies. This trial is not the [optional hook contract](rpd.md#optional-hook-contract), and it does not install a hook.
+
+`sandbox-refused` is the explicit mode, or a mode value that only looks on, when the throwaway path is the target, sits inside it, or contains it, including through a symlink. The same result covers a request to execute the target, inject into it, or call a provider. The trial writes nothing in that case. `sandbox-held` would accept the flag and still be the wrong result.
+
+A problem-side capture stays `structure-not-restored`. `serve` still binds `127.0.0.1` and still answers only `localhost`, `127.0.0.1`, `[::1]`, or an empty Host. `cache-candidate-model` and `map-candidates` stay `unavailable`. The package stays 0.2.0. This trial is not a v1.0 release, and it does not make the workbench a container runtime.
