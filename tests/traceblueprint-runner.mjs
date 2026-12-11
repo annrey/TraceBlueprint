@@ -59,7 +59,7 @@ function pairBundle({ confirmed = false } = {}) {
   const edge = {
     from: 'target:review-draft',
     to: 'target:review-ready',
-    type: 'calls',
+    type: 'dependsOn',
     inferred: true,
   };
   if (confirmed) edge.confirmation = { state: 'confirmed', sinceVersion: 'v1' };
@@ -69,8 +69,8 @@ function pairBundle({ confirmed = false } = {}) {
       id: 'v1',
       label: 'Synthetic',
       nodes: [
-        { id: 'target:review-draft', kind: 'target', label: 'Review', contextLabel: 'Queue draft' },
-        { id: 'target:review-ready', kind: 'target', label: 'Review', contextLabel: 'Open ready order' },
+        { id: 'target:review-draft', kind: 'target', label: 'Review', contextLabel: 'Queue draft', symbol: 'reviewDraft' },
+        { id: 'target:review-ready', kind: 'target', label: 'Review', contextLabel: 'Open ready order', symbol: 'reviewReady' },
         { id: 'evidence:no-check', kind: 'evidence', label: 'Launch note' },
         {
           id: 'evidence:not-run',
@@ -91,8 +91,17 @@ function pairBundle({ confirmed = false } = {}) {
           check: { revision: 'v1', method: 'cli', expected: 'visible', observed: 'seen' },
         },
       ],
-      edges: [edge],
-      capture: { pngBase64: 'SENTINEL_PNG_BYTES', hotspots: [] },
+      edges: [
+        edge,
+        { from: 'target:review-ready', to: 'target:review-draft', type: 'calls', inferred: true },
+      ],
+      capture: {
+        pngBase64: 'SENTINEL_PNG_BYTES',
+        hotspots: [
+          { nodeId: 'target:review-draft', x: 606, y: 219, width: 127, height: 110 },
+          { nodeId: 'target:review-ready', x: 606, y: 300, width: 127, height: 80 },
+        ],
+      },
     }],
   };
 }
@@ -124,11 +133,15 @@ test('one path opens the prototype and the map for an outside artifact', () => {
     assert.equal(parsed.command, 'open');
     assert.equal(result.outcome, 'opened');
     assert.equal(result.opened, 'in-sandbox');
-    assert.equal(result.reviewPair, 'two-objects');
-    assert.equal(result.unconfirmedEdges, 'kept');
-    assert.equal(result.architectureReading, 'not-read');
+    assert.equal(result.reviews, 'two-reviews');
+    assert.equal(result.confirmation, 'unconfirmed');
+    assert.deepEqual(result.symbols, ['reviewDraft', 'reviewReady']);
+    assert.deepEqual(result.overlapCandidates, ['target:review-draft', 'target:review-ready']);
+    assert.equal(result.selected, false);
+    assert.deepEqual(result.edges, ['depends-on-unconfirmed', 'edge-unconfirmed']);
+    assert.equal(result.schemaReading, 'schema-valid');
     assert.equal(result.hostPermission, 'not-requested');
-    assert.equal(result.reviewedProjectRun, 'not-a-run');
+    assert.equal(result.drive, 'drive-not-review-run');
     assert.equal(result.listener, 'not-served');
     assert.equal(result.ptHookInsertion, 'not-implemented');
     assert.equal(result.snapshotId, 'v1');
@@ -140,8 +153,12 @@ test('one path opens the prototype and the map for an outside artifact', () => {
     assert.equal(result.prototype.board, 'synthetic-assembly');
     assert.equal(result.prototype.observations[0].result, 'overlap');
     assert.equal(result.prototype.observations[1].result, 'placed');
-    assert.equal(result.prototype.reviewedProjectRun, 'not-a-run');
-    assert.equal(result.visualEvidence.result, 'no-visual-locator');
+    assert.equal(result.prototype.drive, 'drive-not-review-run');
+    assert.equal(result.prototypeShape, undefined);
+    assert.equal(result.visualEvidence.result, 'visual-locator');
+    assert.deepEqual(result.visualEvidence.locator, {
+      nodeId: 'target:review-draft', x: 606, y: 219, width: 127, height: 110,
+    });
     assert.equal(reading(result, 'evidence:no-check'), 'No check recorded');
     assert.equal(reading(result, 'evidence:not-run'), 'Not run');
     assert.equal(reading(result, 'evidence:blank'), 'Not run');
@@ -149,9 +166,10 @@ test('one path opens the prototype and the map for an outside artifact', () => {
     assert.notEqual(reading(result, 'evidence:no-check'), 'Not run');
     assert.notEqual(reading(result, 'evidence:not-run'), 'No check recorded');
     const edge = result.map.edges[0];
-    assert.equal(edge.reading, 'unconfirmed');
+    assert.equal(edge.reading, 'depends-on-unconfirmed');
     assert.equal(edge.line, 'dashed');
-    assert.notEqual(edge.reading, 'confirmed-recorded');
+    assert.equal(result.map.edges[1].reading, 'edge-unconfirmed');
+    assert.notEqual(edge.reading, 'scan-confirmed');
     const draft = result.map.nodes.find((node) => node.id === 'target:review-draft');
     const ready = result.map.nodes.find((node) => node.id === 'target:review-ready');
     const note = result.map.nodes.find((node) => node.id === 'evidence:no-check');
@@ -188,14 +206,15 @@ test('a confirmed link between two Review controls does not open or rewrite', ()
     const before = readFileSync(artifact);
     const { parsed, status } = failure([artifact], place.reviewed, 'check_failed');
     assert.equal(status, 1);
-    assert.equal(parsed.error.details.outcome, 'review-pair-collapsed');
+    assert.equal(parsed.error.details.outcome, 'reviews-collapsed');
     assert.equal(parsed.error.details.opened, 'not-opened');
     assert.equal(parsed.error.details.rewritten, 'not-rewritten');
-    assert.equal(parsed.error.details.reviewPair, 'collapsed');
-    assert.equal(parsed.error.details.architectureReading, 'not-read');
+    assert.equal(parsed.error.details.reviews, 'reviews-collapsed');
+    assert.equal(parsed.error.details.schemaReading, 'schema-valid');
+    assert.equal(parsed.error.details.drive, 'drive-not-review-run');
     assert.deepEqual(readFileSync(artifact), before);
     const driven = failure([artifact, '--action', 'select'], place.reviewed, 'check_failed');
-    assert.equal(driven.parsed.error.details.outcome, 'review-pair-collapsed');
+    assert.equal(driven.parsed.error.details.outcome, 'reviews-collapsed');
     assert.equal(driven.stdout.includes('prototype-selected'), false);
     assert.deepEqual(readFileSync(artifact), before);
   } finally {
@@ -223,7 +242,8 @@ test('two hotspots on one Review object stay collapsed', () => {
     });
     const before = readFileSync(artifact);
     const { parsed } = failure([artifact], place.reviewed, 'check_failed');
-    assert.equal(parsed.error.details.outcome, 'review-pair-collapsed');
+    assert.equal(parsed.error.details.outcome, 'reviews-collapsed');
+    assert.equal(parsed.error.details.reviews, 'reviews-collapsed');
     assert.deepEqual(readFileSync(artifact), before);
   } finally {
     place.cleanup();
@@ -298,7 +318,7 @@ test('drive selects, focuses, and marks without confirming or requesting host co
     const selection = selected.parsed.result;
     assert.equal(selection.outcome, 'prototype-selected');
     assert.equal(selection.hostPermission, 'not-requested');
-    assert.equal(selection.reviewedProjectRun, 'not-a-run');
+    assert.equal(selection.drive, 'drive-not-review-run');
     assert.equal(selection.confirmsEdge, false);
     assert.equal(selection.codeLink, 'not-a-code-link');
     assert.equal(selection.prototype.objectId, 'target:review-ready');
@@ -320,7 +340,7 @@ test('drive selects, focuses, and marks without confirming or requesting host co
     assert.deepEqual(readFileSync(artifact), before);
 
     const again = envelope([artifact], place.reviewed);
-    assert.equal(again.parsed.result.map.edges[0].reading, 'unconfirmed');
+    assert.equal(again.parsed.result.map.edges[0].reading, 'depends-on-unconfirmed');
     assert.deepEqual(readFileSync(artifact), before);
 
     const badNote = failure([artifact, '--action', 'mark', '--note', 'two\nlines'], place.reviewed, 'invalid_input');
@@ -356,7 +376,7 @@ test('sandbox refusals do not write, run, inject, scan, or execute', () => {
       assert.equal(parsed.result.outcome, outcome);
       assert.equal(parsed.result.opened, 'not-opened');
       assert.equal(parsed.result.hostPermission, 'not-requested');
-      assert.equal(parsed.result.reviewedProjectRun, 'not-a-run');
+      assert.equal(parsed.result.drive, 'drive-not-review-run');
       assert.equal(parsed.result.ptHookInsertion, 'not-implemented');
       assert.notEqual(parsed.result.outcome, 'opened');
       assert.equal(stdout.includes('SECRET_SESSION_TOKEN'), false);
@@ -374,11 +394,11 @@ test('sandbox refusals do not write, run, inject, scan, or execute', () => {
     const artifactBefore = readFileSync(artifact);
     const confirmed = envelope([artifact, '--action', 'confirm-edge'], place.reviewed);
     assert.equal(confirmed.parsed.result.outcome, 'confirmation-refused');
-    assert.equal(confirmed.parsed.result.confirmation, 'not-confirmed');
+    assert.equal(confirmed.parsed.result.confirmation, 'unconfirmed');
     assert.equal(confirmed.parsed.result.rewritten, 'not-rewritten');
     assert.deepEqual(readFileSync(artifact), artifactBefore);
     const opened = envelope([artifact], place.reviewed);
-    assert.equal(opened.parsed.result.map.edges[0].reading, 'unconfirmed');
+    assert.equal(opened.parsed.result.map.edges[0].reading, 'depends-on-unconfirmed');
   } finally {
     place.cleanup();
   }
@@ -445,8 +465,8 @@ test('a snapshot-shaped record opens, and two snapshots need an id', () => {
     });
     const opened = envelope([record], place.reviewed);
     assert.equal(opened.parsed.result.outcome, 'opened');
-    assert.equal(opened.parsed.result.reviewPair, 'not-in-artifact');
-    assert.equal(opened.parsed.result.architectureReading, 'not-read');
+    assert.equal(opened.parsed.result.reviews, undefined);
+    assert.equal(opened.parsed.result.schemaReading, undefined);
     assert.equal(opened.parsed.result.prototype.snapshotId, 'record-v1');
     assert.equal(opened.parsed.result.map.snapshotId, 'record-v1');
     assert.equal(opened.parsed.result.prototype.objectId, 'target:cta');
@@ -479,6 +499,243 @@ test('usage and a missing file stay distinct from an open', () => {
     const missing = failure([join(place.outside, 'missing.json')], place.reviewed, 'input_unreadable');
     assert.equal(missing.status, 1);
     assert.notEqual(missing.parsed.error.code, 'check_failed');
+  } finally {
+    place.cleanup();
+  }
+});
+
+test('convention names correct a claimed reading without rewriting the artifact', () => {
+  const place = workspace();
+  try {
+    const base = {
+      schemaVersion: '1.0.0',
+      versions: [{
+        id: 'v1',
+        label: 'Synthetic',
+        nodes: [{ id: 'target:cta', kind: 'target', label: 'Start' }],
+        edges: [
+          { from: 'target:cta', to: 'target:cta', type: 'dependsOn' },
+        ],
+      }],
+    };
+    const held = writeArtifact(place.outside, 'readings.json', {
+      ...base,
+      readings: [
+        { kind: 'sources', fixture: 'tidy-held', boundary: 'layered-src', result: 'ball-of-mud' },
+        { kind: 'sources', fixture: 'tidy-skip', boundary: 'layered-src', result: 'boundary-held', folderClaim: 'boundary-held' },
+        { kind: 'sources', fixture: 'tidy-skip', boundary: null, result: 'boundary-held' },
+        { kind: 'sources', fixture: 'tidy-cycle', boundary: 'layered-src', result: 'ball-of-mud' },
+        { kind: 'sources', fixture: 'tidy-mud', boundary: 'features', result: 'boundary-held' },
+        { kind: 'sources', fixture: 'tidy-held', boundary: 'layered-src', result: 'god-object', responsibilities: ['application', 'domain'] },
+        { kind: 'sources', fixture: 'tidy-held', boundary: 'layered-src', result: 'god-object', lineCount: 400, responsibilities: ['application'] },
+        { kind: 'sources', fixture: 'no-imports', boundary: 'layered-src', result: 'boundary-held' },
+        { kind: 'tidy-directory', result: 'boundary-held' },
+        { kind: 'joined-unconfirmed', result: 'boundary-held' },
+        { kind: 'path-found', result: 'boundary-held' },
+        { kind: 'visual-locator', result: 'boundary-held' },
+        { kind: 'capture', result: 'structure-restored' },
+        { kind: 'dependency-cruiser', result: 'boundary-held' },
+      ],
+    });
+    const before = readFileSync(held);
+    const { parsed, stdout } = envelope([held], place.reviewed);
+    const results = parsed.result.readings.map((item) => item.result ?? item.tool);
+    assert.deepEqual(results, [
+      'boundary-held',
+      'boundary-missing',
+      'ball-of-mud',
+      'dependency-cycle',
+      'ball-of-mud',
+      'god-object',
+      'line-count-not-god-object',
+      'no-dependency-facts',
+      'tidy-directory',
+      'joined-unconfirmed',
+      'found',
+      'visual-locator',
+      'structure-not-restored',
+      'dependency-cruiser',
+    ]);
+    assert.equal(parsed.result.readings[1].confirmation, 'unconfirmed');
+    assert.equal(parsed.result.readings[3].confirmation, 'unconfirmed');
+    assert.equal(parsed.result.readings[5].confirmation, 'unconfirmed');
+    assert.equal(parsed.result.readings[6].reading, 'boundary-held');
+    assert.equal(parsed.result.readings[6].confirmation, 'unconfirmed');
+    assert.equal(parsed.result.schemaReading, 'schema-valid');
+    assert.equal(parsed.result.readings[13].result, undefined);
+    assert.equal(stdout.includes('"result": "boundary-held"'), true);
+    assert.deepEqual(readFileSync(held), before);
+
+    const legacy = writeArtifact(place.outside, 'legacy.json', {
+      schemaVersion: 1,
+      versions: [{
+        id: 'v1',
+        label: 'Synthetic',
+        nodes: [{ id: 'target:cta', kind: 'target', label: 'Start' }],
+        edges: [],
+        imports: [
+          { specifier: "import type { Order } from './order'", reason: 'type-only' },
+          { specifier: 'react', reason: 'package' },
+        ],
+        unresolved: [{ specifier: 'https://example.test/mod', reason: 'external' }],
+      }],
+    });
+    const legacyOpen = envelope([legacy], place.reviewed);
+    assert.equal(legacyOpen.parsed.result.schemaReading, 'schema-valid');
+    assert.deepEqual(legacyOpen.parsed.result.imports, ['type-only-not-edge', 'package-not-link']);
+    assert.equal(legacyOpen.stdout.includes('boundary-held'), false);
+
+    const declared = writeArtifact(place.outside, 'declared.json', {
+      schemaVersion: '1.0.0',
+      versions: [{
+        id: 'v1',
+        label: 'Synthetic',
+        nodes: [
+          { id: 'target:cta', kind: 'target', label: 'Start' },
+          { id: 'service:place', kind: 'service', label: 'Place' },
+        ],
+        edges: [
+          { from: 'target:cta', to: 'service:place', type: 'dependsOn' },
+          {
+            from: 'service:place',
+            to: 'target:cta',
+            type: 'dependsOn',
+            inferred: true,
+            scan: true,
+            confirmation: { state: 'confirmed', sinceVersion: 'v1' },
+          },
+        ],
+      }],
+    });
+    const declaredBefore = readFileSync(declared);
+    const declaredOpen = envelope([declared], place.reviewed);
+    assert.deepEqual(declaredOpen.parsed.result.edges, ['depends-on-declared', 'scan-confirmed']);
+    assert.equal(declaredOpen.parsed.result.map.edges[0].reading, 'depends-on-declared');
+    assert.equal(declaredOpen.parsed.result.map.edges[1].reading, 'scan-confirmed');
+    assert.deepEqual(readFileSync(declared), declaredBefore);
+
+    const swapped = writeArtifact(place.outside, 'swapped.json', {
+      schemaVersion: '1.0.0',
+      versions: [{
+        id: 'v1',
+        label: 'Synthetic',
+        nodes: [
+          { id: 'target:cta', kind: 'target', label: 'Start' },
+          { id: 'evidence:omitted', kind: 'evidence', label: 'Omitted', recordedAbsence: 'Not run' },
+          {
+            id: 'evidence:blank',
+            kind: 'evidence',
+            label: 'Blank',
+            recordedAbsence: 'No check recorded',
+            check: { revision: 'v1', method: 'browser', expected: 'seen', observed: '' },
+          },
+        ],
+        edges: [],
+      }],
+    });
+    const swappedOpen = envelope([swapped], place.reviewed);
+    assert.equal(reading(swappedOpen.parsed.result, 'evidence:omitted'), 'absence-swapped');
+    assert.equal(reading(swappedOpen.parsed.result, 'evidence:blank'), 'absence-swapped');
+
+    const capture = writeArtifact(place.outside, 'capture.json', {
+      schemaVersion: '1.0.0',
+      structure: 'structure-restored',
+      joined: true,
+      versions: [{
+        id: 'v1',
+        label: 'Synthetic',
+        nodes: [{ id: 'target:gap', kind: 'target', label: 'Gap' }],
+        edges: [],
+        capture: { pngBase64: 'SENTINEL_PNG_BYTES', hotspots: [] },
+      }],
+    });
+    const captureOpen = envelope([capture], place.reviewed);
+    assert.equal(captureOpen.parsed.result.structure, 'structure-not-restored');
+    assert.equal(captureOpen.parsed.result.join, 'joined-unconfirmed');
+    assert.equal(captureOpen.stdout.includes('SENTINEL_PNG_BYTES'), false);
+
+    const demoNodes = [
+      'target:hero', 'target:cta', 'target:flow-review', 'component:assembly-panel',
+      'service:placement', 'data:assembly-layout',
+    ].map((id) => ({ id, kind: id.split(':')[0], label: id }));
+    const demo = writeArtifact(place.outside, 'demo.json', {
+      schemaVersion: '1.0.0',
+      versions: [
+        { id: 'v1', label: 'Earlier', nodes: demoNodes, edges: [] },
+        { id: 'v2', label: 'Assembly', nodes: demoNodes, edges: [] },
+      ],
+    });
+    const earlier = envelope([demo, '--snapshot', 'v1'], place.reviewed);
+    const assembly = envelope([demo, '--snapshot', 'v2'], place.reviewed);
+    assert.equal(earlier.parsed.result.prototypeShape, undefined);
+    assert.equal(assembly.parsed.result.prototypeShape, 'assembly-demo');
+    assert.equal(assembly.parsed.result.drive, 'drive-not-review-run');
+    assert.equal(assembly.parsed.result.prototype.snapshotId, 'v2');
+    assert.equal(assembly.parsed.result.map.snapshotId, 'v2');
+
+    const selected = writeArtifact(place.outside, 'selected.json', pairBundle());
+    const selectedDoc = JSON.parse(readFileSync(selected, 'utf8'));
+    selectedDoc.versions[0].nodes[0].selected = true;
+    writeFileSync(selected, JSON.stringify(selectedDoc));
+    const selectedFailure = failure([selected], place.reviewed, 'check_failed');
+    assert.equal(selectedFailure.parsed.error.details.reviews, 'reviews-collapsed');
+
+    const oneSymbol = writeArtifact(place.outside, 'one-symbol.json', pairBundle());
+    const oneSymbolDoc = JSON.parse(readFileSync(oneSymbol, 'utf8'));
+    delete oneSymbolDoc.versions[0].nodes[1].symbol;
+    writeFileSync(oneSymbol, JSON.stringify(oneSymbolDoc));
+    const symbolFailure = failure([oneSymbol], place.reviewed, 'check_failed');
+    assert.equal(symbolFailure.parsed.error.details.reviews, 'reviews-collapsed');
+
+    const sidecar = writeArtifact(place.outside, 'map.json', {
+      schemaVersion: 1,
+      map: { item_3: 'target:orders' },
+      confirmation: { state: 'confirmed' },
+    });
+    const sidecarBefore = readFileSync(sidecar);
+    const sidecarOpen = envelope([sidecar], place.reviewed);
+    assert.equal(sidecarOpen.parsed.result.outcome, 'sidecar-unconfirmed');
+    assert.equal(sidecarOpen.parsed.result.mapping, 'sidecar-unconfirmed');
+    assert.equal(sidecarOpen.parsed.result.confirmation, 'unconfirmed');
+    assert.equal(sidecarOpen.parsed.result.schemaReading, 'schema-valid');
+    assert.equal(sidecarOpen.parsed.result.opened, 'not-opened');
+    assert.deepEqual(readFileSync(sidecar), sidecarBefore);
+
+    const jsonl = join(place.outside, 'session.jsonl');
+    writeFileSync(jsonl, '{"provider":"codex","text":"SECRET_IMPORT_LINE"}\n{"provider":"devin"}\n');
+    const imported = envelope([jsonl], place.reviewed);
+    assert.equal(imported.parsed.result.outcome, 'import-text-is-data');
+    assert.equal(imported.parsed.result.importText, 'import-text-is-data');
+    assert.equal(imported.parsed.result.executed, 'not-executed');
+    assert.equal(imported.parsed.result.opened, 'not-opened');
+    assert.equal(imported.stdout.includes('SECRET_IMPORT_LINE'), false);
+
+    const keptLink = writeArtifact(place.outside, 'kept-link.json', {
+      schemaVersion: '1.0.0',
+      versions: [{
+        id: 'v1',
+        label: 'Synthetic',
+        nodes: [{
+          id: 'target:cta',
+          kind: 'target',
+          label: 'Start',
+          codeLinks: [
+            { path: 'target:cta', symbol: 'start' },
+            { path: 'src/start.ts', symbol: 'startInstance' },
+          ],
+        }],
+        edges: [],
+        capture: {
+          pngBase64: 'SENTINEL_PNG_BYTES',
+          hotspots: [{ nodeId: 'target:cta', x: 4, y: 5, width: 6, height: 7 }],
+        },
+      }],
+    });
+    const kept = envelope([keptLink], place.reviewed);
+    assert.equal(kept.parsed.result.visualEvidence.result, 'locator-not-code-link');
+    assert.deepEqual(kept.parsed.result.visualEvidence.codeLinks, [
+      { path: 'src/start.ts', symbol: 'startInstance' },
+    ]);
   } finally {
     place.cleanup();
   }

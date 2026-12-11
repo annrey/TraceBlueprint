@@ -10,10 +10,16 @@
 // Allowed side effect: read the one named artifact when it resolves outside
 // the working directory.
 //
-// Named results: opened, review-pair-collapsed, artifact-inside-reviewed-tree,
-// imported-html-refused, plus the sandbox drive and refusal names.
-// schemaVersion "1.0.0" stays architectureReading not-read.
-// A blank observed stays Not run. A missing check stays No check recorded.
+// Named results follow the example conventions: two-reviews,
+// reviews-collapsed, the five architecture readings, schema-valid,
+// tidy-directory, no-dependency-facts, depends-on-unconfirmed,
+// depends-on-declared, edge-unconfirmed, type-only-not-edge,
+// package-not-link, scan-confirmed, No check recorded, Not run,
+// check-recorded, absence-swapped, visual-locator, no-visual-locator,
+// locator-not-code-link, structure-not-restored, joined-unconfirmed,
+// import-text-is-data, sidecar-unconfirmed, assembly-demo,
+// drive-not-review-run, and confirmation-refused.
+// schemaVersion "1.0.0" and integer 1 are schema-valid.
 // The package stays 0.2.0. Nothing is served, so no port is bound.
 
 import { readFileSync, realpathSync, statSync } from 'node:fs';
@@ -21,9 +27,12 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 
 
 import {
   driveResult,
+  importTextResult,
   openedResult,
   refusalResult,
-  reviewPair,
+  reviewsResult,
+  schemaReading,
+  textShape,
 } from './sandbox.mjs';
 
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -170,10 +179,9 @@ function boundaryDetails(outcome, extra) {
     opened: 'not-opened',
     rewritten: 'not-rewritten',
     hostPermission: 'not-requested',
-    reviewedProjectRun: 'not-a-run',
+    drive: 'drive-not-review-run',
     listener: 'not-served',
     ptHookInsertion: 'not-implemented',
-    architectureReading: 'not-read',
     ...extra,
   };
 }
@@ -211,28 +219,55 @@ function readChecked(artifactArg, options) {
     return {
       code: 'check_failed',
       message: 'imported HTML was not executed',
-      details: boundaryDetails('imported-html-refused', { executed: 'not-executed' }),
+      details: boundaryDetails('imported-html-refused', { executed: 'not-executed', importText: 'import-text-is-data' }),
     };
+  }
+  const body = bytes.toString('utf8');
+  if (extname(artifactReal).toLowerCase() === '.jsonl' || jsonlRecords(body)) {
+    return { importKind: 'import-text-is-data' };
   }
   let doc;
   try {
-    doc = JSON.parse(bytes.toString('utf8'));
+    doc = JSON.parse(body);
   } catch {
     return { code: 'invalid_bundle', message: 'artifact is not a JSON record' };
   }
+  if (snapshotsOf(doc).length === 0) {
+    const text = textShape(doc);
+    if (text.mapping) return { importKind: 'sidecar-unconfirmed', schema: schemaReading(doc) };
+    if (text.importText) return { importKind: 'import-text-is-data', schema: schemaReading(doc) };
+    return { code: 'invalid_bundle', message: 'artifact has no snapshot' };
+  }
   const chosen = chooseSnapshot(doc, options.snapshot);
   if (chosen.code) return chosen;
-  const pair = reviewPair(chosen.snapshot);
-  if (pair === 'collapsed') {
+  const pair = reviewsResult(chosen.snapshot);
+  if (pair?.reviews === 'reviews-collapsed') {
+    const schema = schemaReading(doc);
     return {
       code: 'check_failed',
-      message: 'the two Review controls are one confirmed link',
-      details: boundaryDetails('review-pair-collapsed', { reviewPair: 'collapsed' }),
+      message: 'the two Review controls are one object',
+      details: boundaryDetails('reviews-collapsed', {
+        reviews: 'reviews-collapsed',
+        ...(schema ? { schemaReading: schema } : {}),
+      }),
     };
   }
   const object = chooseObject(chosen.snapshot, options.objectId);
   if (object.code) return object;
-  return { snapshot: chosen.snapshot, objectId: object.node.id };
+  return { doc, snapshot: chosen.snapshot, objectId: object.node.id };
+}
+
+function jsonlRecords(body) {
+  const lines = body.split(/\r?\n/).filter((line) => line.trim() !== '');
+  if (lines.length < 2) return false;
+  return lines.every((line) => {
+    try {
+      JSON.parse(line);
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }
 
 function main() {
@@ -267,11 +302,18 @@ function main() {
     stop(command, checked.code, checked.message, checked.details);
     return;
   }
-  if (!parsed.action) {
-    succeed('open', openedResult(checked.snapshot, checked.snapshot.id, checked.objectId));
+  if (checked.importKind) {
+    const result = importTextResult(checked.importKind);
+    if (checked.schema) result.schemaReading = checked.schema;
+    succeed('open', result);
     return;
   }
-  succeed('drive', driveResult(parsed.action, checked.snapshot, checked.snapshot.id, checked.objectId, parsed.note));
+  const snapshotId = checked.snapshot.id;
+  if (!parsed.action) {
+    succeed('open', openedResult(checked.doc, checked.snapshot, snapshotId, checked.objectId));
+    return;
+  }
+  succeed('drive', driveResult(parsed.action, checked.doc, checked.snapshot, snapshotId, checked.objectId, parsed.note));
 }
 
 main();
