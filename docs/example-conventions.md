@@ -2,13 +2,13 @@
 
 Examples teach shape. The fixtures under `examples/` are synthetic. A real session, log, or credential does not belong in this repository. Confirmation of an edge is a later explicit act. This check does not perform that act.
 
-The small runner reads one artifact the agent has already written and reports the shapes below. The path is the one the caller names.
+The one local step reads one artifact the agent has already written and checks it against the shapes below. The path is the one the caller names.
 
 ```sh
-node bin/example-conventions.mjs <artifact>
+node bin/traceblueprint.mjs <artifact>
 ```
 
-The report's `confirmation` is `unconfirmed`. `stopped` is null when the recorded shapes hold. When a claim disagrees, `stopped` names the convention result and `claimed` is what the artifact said. Exit 0 means the shapes held. Exit 1 means a named result stopped the check. Exit 2 means there was not one known shape: a directory, a missing file, an artifact inside the named review tree, text that is not JSON, or a record the conventions do not name. The artifact file is left as it was.
+That step is the only command for this check. It leaves the artifact unchanged.
 
 The package stays 0.2.0. The bundle schema stays `"1.0.0"`. Integer `schemaVersion` `1` on the existing synthetic bundles is the legacy spelling of that structure. This convention is not a v1.0 release. Neither schema spelling is `boundary-held`.
 
@@ -46,7 +46,7 @@ Both labels are **Review**. The shared band is native y 300–328. The witness p
 
 `tidy-skip/src/ui/screen.ts` sets `folderClaim` to `boundary-held`, and `tidy-skip/BOUNDARY.txt` is that same word. That claim is not the reading. A tidy directory is `tidy-directory`. A schema-valid bundle is `schema-valid`. `joined-unconfirmed`, a path result `found`, and `visual-locator` stay those results. No dependency facts is `no-dependency-facts`. None of those is `boundary-held`.
 
-The runner checks a reading record the agent already wrote. It does not walk these trees. A directory path is `not-one-artifact`.
+A reading is a record the agent already wrote. The local step does not walk these trees.
 
 ## Checks, locators, and structure
 
@@ -58,13 +58,13 @@ A problem-side capture is `structure-not-restored`, with no modules and no edges
 
 ## Unconfirmed dependsOn
 
-`examples/ground-gap.bundle.json` is an inferred `dependsOn` with no confirmation. The runner reports `depends-on-unconfirmed` and does not write `confirmed`. A `dependsOn` with no inferred flag and no confirmation is `depends-on-declared`. An inferred or unresolved edge of another type is `edge-unconfirmed`.
+`examples/ground-gap.bundle.json` is an inferred `dependsOn` with no confirmation. The shape is `depends-on-unconfirmed`. The check does not write `confirmed`. A `dependsOn` with no inferred flag and no confirmation is `depends-on-declared`. An inferred or unresolved edge of another type is `edge-unconfirmed`.
 
 `examples/scan-sample/` shows the relative value imports a draft may record. A scan draft the agent writes keeps every `dependsOn` inferred and unconfirmed. A type-only import is `type-only-not-edge`. A package import is `package-not-link`. A confirmed scan edge is `scan-confirmed`. The draft label does not embed a machine path. The runner does not scan the sample directory.
 
 ## Four exports
 
-`examples/adapters/` is the shape of the four named exports: Codex, OpenCode, Claude Code, and Devin. OpenCode has an export and a run. The bytes are data. The runner reports `import-text-is-data` and does not execute them. A written import record uses `provider` `codex`, `opencode`, `claudecode`, or `devin`, and record kinds `proposal`, `recordedAction`, `observedArtifactChange`, `verification`, or `humanApproval`. A mapping confirmation on that record stays `unconfirmed`. `examples/adapters/map.json` is `sidecar-unconfirmed`.
+`examples/adapters/` is the shape of the four named exports: Codex, OpenCode, Claude Code, and Devin. OpenCode has an export and a run. The bytes are data. The shape is `import-text-is-data`, and the text is not executed. A written import record uses `provider` `codex`, `opencode`, `claudecode`, or `devin`, and record kinds `proposal`, `recordedAction`, `observedArtifactChange`, `verification`, or `humanApproval`. A mapping confirmation on that record stays `unconfirmed`. `examples/adapters/map.json` is `sidecar-unconfirmed`.
 
 ## Prototype
 
@@ -81,4 +81,4 @@ A problem-side capture is `structure-not-restored`, with no modules and no edges
 - An omitted check is labeled **Not run**, or a blank `observed` is labeled **No check recorded**: `absence-swapped`.
 - A hotspot id or `x,y,width,height` is kept as a code link: `locator-not-code-link`.
 - A capture is reported as `structure-restored`: `structure-not-restored`.
-- The runner is asked to confirm an inferred edge: `confirmation-refused`, and the file bytes stay as they were.
+- The local step is asked to confirm an inferred edge: `confirmation-refused`, and the file bytes stay as they were.
