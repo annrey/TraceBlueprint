@@ -227,6 +227,15 @@ test('type-only, package, comment, string, and loader imports are not dependency
   assert.equal(read.result === 'boundary-held', false);
 });
 
+test('escaped or substituted module specifiers stay non-static like scan', () => {
+  const files = [
+    { path: 'src/x.ts', text: "import { b } from './a\\/b';\nexport const x = b;\n" },
+    { path: 'src/y.ts', text: "const lazy = import(`./a/${name}`);\n" },
+    { path: 'src/a/b.ts', text: 'export const b = 1;\n' },
+  ];
+  assert.deepEqual(relativeValueImports(files), []);
+});
+
 test('a value import, a mixed type import, a re-export, require, and a .js twin are facts', () => {
   const files = [
     { path: 'src/ui/screen.ts', text: "import { type OrderId, placeOrder } from '../domain/order.js';\nconst extra = require('../application/place');\nexport { placeOrder } from '../domain/order.js';\nvoid extra;\n" },

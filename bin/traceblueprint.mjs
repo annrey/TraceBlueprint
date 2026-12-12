@@ -82,7 +82,7 @@ function canonicalPath(path) {
   let current = abs;
   for (;;) {
     try {
-      return join(realpathSync(current), ...tail);
+      return join(realpathSync.native(current), ...tail);
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
       const parent = dirname(current);
@@ -196,7 +196,7 @@ function boundaryDetails(outcome, extra) {
 function readChecked(artifactArg, options) {
   let reviewedReal;
   try {
-    reviewedReal = realpathSync(process.cwd());
+    reviewedReal = realpathSync.native(process.cwd());
   } catch (error) {
     return { code: 'operation_failed', message: error.message };
   }

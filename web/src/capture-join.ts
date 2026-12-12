@@ -237,16 +237,18 @@ function readScanSnapshot(value: object): PreparedScan | undefined {
   if (!Array.isArray(snapshot.nodes) || snapshot.nodes.length === 0) return;
   const nodes: Node[] = [];
   const seen = new Set<string>();
+  const kinds = new Map<string, string>();
   for (const entry of snapshot.nodes) {
     const node = readNode(entry);
     if (!node || seen.has(node.id)) return;
     seen.add(node.id);
+    kinds.set(node.id, node.kind);
     nodes.push(node);
   }
   if (!Array.isArray(snapshot.edges)) return;
   const edges: Edge[] = [];
   for (const entry of snapshot.edges) {
-    const edge = readEdge(entry, seen);
+    const edge = readEdge(entry, kinds);
     if (!edge) return;
     edges.push(edge);
   }
@@ -272,10 +274,30 @@ function readNode(value: unknown): Node | undefined {
   if (typeof node.id !== 'string' || node.id.trim() === '' || [...node.id].length > 128) return;
   if (typeof node.label !== 'string' || node.label.trim() === '') return;
   if (!nodeKinds.has(node.kind)) return;
+  for (const field of ['description', 'content'] as const) {
+    const text = node[field];
+    if (text !== undefined && text !== null && typeof text !== 'string') return;
+  }
+  if (node.status !== undefined && node.status !== null && !['supported', 'missing'].includes(node.status)) return;
   if (node.codeLinks !== undefined && !validCodeLinks(node.codeLinks)) return;
   if (node.pluginData !== undefined && !validPluginData(node.pluginData)) return;
   if (node.check !== undefined) return;
   return node;
+}
+
+function singleLineText(value: string, max: number): boolean {
+  return value.trim() !== '' && [...value].length <= max
+    && !/[\p{Cc}\u2028\u2029]/u.test(value);
+}
+
+function validLinkPath(path: string): boolean {
+  return path.trim() !== '' && [...path].length <= 300
+    && !/[\p{Cc}'"]/u.test(path);
+}
+
+function validLinkSymbol(symbol: string): boolean {
+  return symbol.trim() !== '' && [...symbol].length <= 100
+    && !/[\p{Cc}\s'"]/u.test(symbol);
 }
 
 function validCodeLinks(value: unknown): value is NonNullable<Node['codeLinks']> {
@@ -285,10 +307,10 @@ function validCodeLinks(value: unknown): value is NonNullable<Node['codeLinks']>
     const link = entry as { path?: unknown; symbol?: unknown; language?: unknown; revision?: unknown };
     const keys = Object.keys(entry);
     if (keys.some(key => !['path', 'symbol', 'language', 'revision'].includes(key))) return false;
-    return typeof link.path === 'string' && link.path.trim() !== ''
-      && typeof link.symbol === 'string' && link.symbol.trim() !== ''
-      && (link.language === undefined || typeof link.language === 'string')
-      && (link.revision === undefined || typeof link.revision === 'string');
+    return typeof link.path === 'string' && validLinkPath(link.path)
+      && typeof link.symbol === 'string' && validLinkSymbol(link.symbol)
+      && (link.language === undefined || (typeof link.language === 'string' && singleLineText(link.language, 30)))
+      && (link.revision === undefined || (typeof link.revision === 'string' && singleLineText(link.revision, 128)));
   });
 }
 
@@ -298,15 +320,29 @@ function validPluginData(value: unknown): value is Record<string, string> {
   if (entries.length > 50) return false;
   return entries.every(([key, entry]) =>
     /^[a-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)+$/.test(key) && [...key].length <= 64
-    && typeof entry === 'string' && entry.length > 0 && [...entry].length <= 500);
+    && typeof entry === 'string' && singleLineText(entry, 500));
 }
 
-function readEdge(value: unknown, nodeIds: ReadonlySet<string>): Edge | undefined {
+function relationEndpointsValid(edge: Edge, nodeKinds: ReadonlyMap<string, string>): boolean {
+  const from = nodeKinds.get(edge.from);
+  const to = nodeKinds.get(edge.to);
+  if (!from || !to) return false;
+  if (edge.type === 'documentedBy') {
+    return ['target', 'decision', 'component', 'service', 'data'].includes(from)
+      && ['action', 'evidence'].includes(to);
+  }
+  if (edge.type === 'recordedIn') return from === 'action' && to === 'session';
+  if (edge.type === 'performedBy') return from === 'action' && to === 'agent';
+  return true;
+}
+
+function readEdge(value: unknown, nodeKinds: ReadonlyMap<string, string>): Edge | undefined {
   if (!value || typeof value !== 'object') return;
   const edge = value as Edge & { mappingCandidate?: unknown };
-  if (!nodeIds.has(edge.from) || !nodeIds.has(edge.to) || !relations.has(edge.type)) return;
+  if (!nodeKinds.has(edge.from) || !nodeKinds.has(edge.to) || !relations.has(edge.type)) return;
+  if (!relationEndpointsValid(edge, nodeKinds)) return;
   if (edge.inferred !== undefined && typeof edge.inferred !== 'boolean') return;
-  if (edge.note !== undefined && typeof edge.note !== 'string') return;
+  if (edge.note !== undefined && (typeof edge.note !== 'string' || !singleLineText(edge.note, 500))) return;
   if (edge.confirmation !== undefined && !validConfirmation(edge.confirmation)) return;
   // A ranked candidate is not a scan fact. The join does not carry it forward.
   if ('mappingCandidate' in edge) return;
@@ -319,7 +355,9 @@ function validConfirmation(value: unknown): value is Confirmation {
   const keys = Object.keys(confirmation);
   if (keys.some(key => !['state', 'note', 'sinceVersion'].includes(key))) return false;
   if (typeof confirmation.state !== 'string' || !confirmationStates.has(confirmation.state)) return false;
-  if (confirmation.note !== undefined && typeof confirmation.note !== 'string') return false;
-  if (confirmation.sinceVersion !== undefined && typeof confirmation.sinceVersion !== 'string') return false;
+  if (confirmation.note !== undefined
+    && (typeof confirmation.note !== 'string' || !singleLineText(confirmation.note, 500))) return false;
+  if (confirmation.sinceVersion !== undefined
+    && (typeof confirmation.sinceVersion !== 'string' || !singleLineText(confirmation.sinceVersion, 128))) return false;
   return true;
 }

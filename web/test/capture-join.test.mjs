@@ -137,6 +137,30 @@ test('an earlier scan confirmation is not retargeted onto the proposed link', ()
   assert.equal(readJoinedDraftLink(snapshot, outcome.targetId, outcome.sourceId), 'unconfirmed');
 });
 
+test('a relation whose endpoint kinds violate the bundle schema is scan-invalid', () => {
+  const capture = screenshotBundle(source.versions[0].capture.pngBase64);
+  const invalid = scanBundle();
+  invalid.versions[0].edges[0].type = 'performedBy';
+  assert.equal(listScanSources(invalid).result, 'scan-invalid');
+  assert.equal(join(capture, invalid).result, 'scan-invalid');
+});
+
+test('controlled node and edge fields that violate the bundle schema are scan-invalid', () => {
+  const cases = [
+    ['edge note', scan => { scan.versions[0].edges[0].note = 'bad\nnote'; }],
+    ['confirmation note', scan => { scan.versions[0].edges[0].confirmation = { state: 'confirmed', note: 'bad\nnote' }; }],
+    ['node description', scan => { scan.versions[0].nodes[0].description = 42; }],
+    ['node status', scan => { scan.versions[0].nodes[0].status = 'unknown'; }],
+    ['code link symbol', scan => { scan.versions[0].nodes[0].codeLinks[0].symbol = 'bad symbol'; }],
+    ['plugin data value', scan => { scan.versions[0].nodes[0].pluginData['scan.extractor'] = 'bad\nvalue'; }],
+  ];
+  for (const [name, mutate] of cases) {
+    const scan = scanBundle();
+    mutate(scan);
+    assert.equal(listScanSources(scan).result, 'scan-invalid', name);
+  }
+});
+
 test('a missing source, a colliding id, and a ranked candidate stay distinct', () => {
   const capture = screenshotBundle(source.versions[0].capture.pngBase64);
   assert.equal(join(capture, scanBundle(), 'leave-unconfirmed', 'module:missing.ts').result, 'source-missing');
