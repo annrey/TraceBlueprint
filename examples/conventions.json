@@ -162,5 +162,49 @@
       "file": "examples/candidate-mapping-src/src/reviewReady.ts",
       "text": "export function reviewReady"
     }
+  },
+  "recordObjects": {
+    "reviewsJoined": "reviews-joined",
+    "reviewFile": "review-file",
+    "wikiPage": "wiki-page",
+    "variable": "variable",
+    "wikiAbsent": "wiki-absent",
+    "variableAbsent": "variable-absent",
+    "wikiScanned": "wiki-scanned",
+    "variableScanned": "variable-scanned",
+    "reviewsScanned": "reviews-scanned",
+    "wikiNotJoined": "wiki-not-joined",
+    "variableNotJoined": "variable-not-joined",
+    "reviewNotJoined": "review-not-joined",
+    "wikiScanRefused": "wiki-scan-refused",
+    "variableScanRefused": "variable-scan-refused",
+    "run": "not-a-run",
+    "edge": "edge-unconfirmed",
+    "confirmation": "unconfirmed",
+    "confirmationRefused": "confirmation-refused",
+    "fixture": "examples/joined-record.bundle.json",
+    "snapshotId": "record-v1",
+    "objectId": "target:screen",
+    "named": {
+      "reviews": ["queue-note", "ready-note"],
+      "wiki": ["orders"],
+      "variables": ["accent"]
+    },
+    "objects": [
+      { "id": "evidence:queue-note", "object": "review-file", "name": "queue-note", "kind": "evidence" },
+      { "id": "evidence:ready-note", "object": "review-file", "name": "ready-note", "kind": "evidence" },
+      { "id": "evidence:orders", "object": "wiki-page", "name": "orders", "kind": "evidence" },
+      { "id": "data:accent", "object": "variable", "name": "accent", "kind": "data" }
+    ],
+    "sources": [
+      { "file": "examples/record-objects/queue-note.md", "text": "Synthetic review of the draft queue." },
+      { "file": "examples/record-objects/ready-note.md", "text": "Synthetic review of the ready order." },
+      { "file": "examples/record-objects/wiki/orders.md", "text": "Synthetic wiki page." },
+      { "file": "examples/record-objects/variables/accent.json", "text": "\"name\": \"accent\"" }
+    ],
+    "unnamed": {
+      "wiki": "unnamed-wiki-drafts",
+      "variable": "unnamed-variable-accent"
+    }
   }
 }

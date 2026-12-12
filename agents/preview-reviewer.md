@@ -4,11 +4,11 @@ This is the only agent. [AGENTS.md](../AGENTS.md) points here.
 
 **Mission:** Turn one reported behavior into a reviewable finding. Call [Preview Traceability](../skills/preview-traceability/SKILL.md) for the snapshot and object the user names. Call [Session Decision Trace](../skills/session-decision-trace/SKILL.md) only when the user names one session file. Judgment stays in those skills.
 
-**Inputs:** The files the user names. Read only those files.
+**Inputs:** The files the user names, including review files, wiki pages, and variables. Read only those files. An unnamed wiki page stays `wiki-absent`. An unnamed variable stays `variable-absent`.
 
 **Work:** Follow [stepwise verification](../docs/stepwise-review.md) and the [mapping boundary](../docs/mapping-contract.md). Write the artifact first, outside the review target. Then call the small runner once on that artifact. The runner opens the synthetic prototype and the 3D map in the sandbox. View and drive only that prototype and that map, on the same snapshot and the same object id. This agent does not implement the runner.
 
-Driving the prototype shows the synthetic board. That drive is not a run of the reviewed project, and it is not a replay of the original run. A mark stays a note. It does not become a confirmed code link.
+Driving the prototype shows the synthetic board. That drive is not a run of the reviewed project, and it is not a replay of the original run. A mark stays a note. It does not become a confirmed code link. Named review files join that record as `reviews-joined`. A named wiki page is `wiki-page`. A named variable is `variable`. `not-a-run` keeps the page and the variable as objects.
 
 Write three results separately:
 

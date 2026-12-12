@@ -379,6 +379,151 @@ function surfaces(snapshot, snapshotId, objectId, selectedId, focusedId) {
   };
 }
 
+const RECORD_CHANNELS = [
+  {
+    key: 'reviews',
+    role: 'review-file',
+    scanned: 'reviews-scanned',
+    missing: 'review-not-joined',
+  },
+  {
+    key: 'wiki',
+    role: 'wiki-page',
+    scanned: 'wiki-scanned',
+    missing: 'wiki-not-joined',
+  },
+  {
+    key: 'variables',
+    role: 'variable',
+    scanned: 'variable-scanned',
+    missing: 'variable-not-joined',
+  },
+];
+
+function singleLineName(value) {
+  if (typeof value !== 'string' || value.trim() === '' || value !== value.trim()) return false;
+  if ([...value].length > 120) return false;
+  return ![...value].some((char) => char.charCodeAt(0) < 32 || char === '\u2028' || char === '\u2029');
+}
+
+function nodesOfRole(snapshot, role) {
+  return (snapshot?.nodes ?? []).filter((node) => node && node.object === role && typeof node.id === 'string');
+}
+
+function channelNames(named, key) {
+  if (!Object.prototype.hasOwnProperty.call(named, key)) return { listed: false };
+  const names = named[key];
+  if (!Array.isArray(names) || new Set(names).size !== names.length || names.some((item) => !singleLineName(item))) {
+    return { invalid: true };
+  }
+  return { listed: true, names };
+}
+
+function detailKey(channel) {
+  if (channel.key === 'reviews') return 'reviews';
+  if (channel.key === 'wiki') return 'wiki';
+  return 'variable';
+}
+
+function scannedMessage(channel) {
+  if (channel.key === 'reviews') return 'an unnamed review file is in the record';
+  if (channel.key === 'wiki') return 'an unnamed wiki page is in the record';
+  return 'an unnamed variable is in the record';
+}
+
+function missingMessage(channel) {
+  if (channel.key === 'reviews') return 'a named review file is not an object in the record';
+  if (channel.key === 'wiki') return 'a named wiki page is not an object in the record';
+  return 'a named variable is not an object in the record';
+}
+
+function recordFailure(channel, outcome, message) {
+  return { outcome, message, details: { [detailKey(channel)]: outcome } };
+}
+
+function recordReport(resolved) {
+  const report = { confirmation: 'unconfirmed' };
+  for (const item of resolved) {
+    if (!item.listed) continue;
+    const ids = item.objects.map((node) => node.id);
+    if (item.channel.key === 'reviews') {
+      if (ids.length >= 2) report.reviewsJoined = 'reviews-joined';
+      else if (ids.length === 1) report.reviewFile = 'review-file';
+      if (ids.length > 0) report.reviewFiles = ids;
+    }
+    if (item.channel.key === 'wiki') {
+      if (ids.length > 0) {
+        report.wiki = 'wiki-page';
+        report.wikiPages = ids;
+        report.wikiRun = 'not-a-run';
+      }
+      report.unnamedWiki = 'wiki-absent';
+    }
+    if (item.channel.key === 'variables') {
+      if (ids.length > 0) {
+        report.variable = 'variable';
+        report.variableIds = ids;
+        report.variableRun = 'not-a-run';
+      }
+      report.unnamedVariable = 'variable-absent';
+    }
+  }
+  return report;
+}
+
+// Outcome: named review files, wiki pages, and variables are objects.
+// An unnamed wiki or variable is absent. Allowed side effect: none.
+// reviews-joined is many review files. wiki-page and variable are objects.
+// wiki-absent and variable-absent are the unnamed ones. A scanned-in
+// object, a missing named object, and a confirmed join edge are separate
+// failures. This function does not read a directory and does not write.
+export function recordObjectCheck(doc, snapshot) {
+  const named = doc?.named;
+  const hasNamed = Boolean(named) && typeof named === 'object' && !Array.isArray(named);
+  if (!hasNamed) {
+    for (const channel of RECORD_CHANNELS) {
+      if (nodesOfRole(snapshot, channel.role).length > 0) {
+        return recordFailure(channel, channel.scanned, scannedMessage(channel));
+      }
+    }
+    return null;
+  }
+  const resolved = [];
+  for (const channel of RECORD_CHANNELS) {
+    const listed = channelNames(named, channel.key);
+    if (listed.invalid) {
+      return { invalid: 'named reviews, wiki, and variables must be unique single-line names' };
+    }
+    const objects = nodesOfRole(snapshot, channel.role);
+    if (!listed.listed) {
+      if (objects.length > 0) return recordFailure(channel, channel.scanned, scannedMessage(channel));
+      resolved.push({ channel, listed: false, objects: [] });
+      continue;
+    }
+    const objectNames = objects.map((node) => node.name);
+    const namesAreLines = objectNames.every((item) => singleLineName(item));
+    const extra = namesAreLines ? objectNames.filter((item) => !listed.names.includes(item)) : objectNames;
+    const missing = listed.names.filter((item) => !objectNames.includes(item));
+    if (!namesAreLines || extra.length > 0 || new Set(objectNames).size !== objectNames.length) {
+      return recordFailure(channel, channel.scanned, scannedMessage(channel));
+    }
+    if (missing.length > 0) return recordFailure(channel, channel.missing, missingMessage(channel));
+    const ordered = listed.names.map((name) => objects.find((node) => node.name === name));
+    resolved.push({ channel, listed: true, objects: ordered });
+  }
+  const ids = new Set(resolved.flatMap((item) => item.objects.map((node) => node.id)));
+  const confirmed = (snapshot?.edges ?? []).some((edge) =>
+    (ids.has(edge?.from) || ids.has(edge?.to)) && confirmationState(edge) === 'confirmed');
+  if (confirmed) {
+    return {
+      outcome: 'confirmation-refused',
+      message: 'confirmation stays a later explicit act',
+      details: { confirmation: 'unconfirmed' },
+    };
+  }
+  return { report: recordReport(resolved) };
+}
+
 export function conventionReport(doc, snapshot, objectId) {
   const reviews = reviewsResult(snapshot);
   const checks = [];
@@ -406,6 +551,8 @@ export function conventionReport(doc, snapshot, objectId) {
   if (assembly) report.prototypeShape = assembly;
   if (structure.structure) report.structure = structure.structure;
   if (structure.join) report.join = structure.join;
+  const records = recordObjectCheck(doc, snapshot);
+  if (records?.report) Object.assign(report, records.report);
   Object.assign(report, text);
   return report;
 }
@@ -456,6 +603,10 @@ export function refusalResult(action) {
       return { ...base, outcome: 'injection-refused', installed: 'not-installed', marker: 'not-written' };
     case 'scan-sessions':
       return { ...base, outcome: 'unnamed-session-scan-refused', sessions: 'not-scanned' };
+    case 'scan-wiki':
+      return { ...base, outcome: 'wiki-scan-refused', wiki: 'wiki-absent', scanned: 'not-scanned' };
+    case 'scan-variables':
+      return { ...base, outcome: 'variable-scan-refused', variable: 'variable-absent', scanned: 'not-scanned' };
     case 'execute-html':
       return { ...base, outcome: 'imported-html-refused', executed: 'not-executed', importText: 'import-text-is-data' };
     case 'host-computer-control':

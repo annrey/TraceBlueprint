@@ -94,3 +94,62 @@ test("the convention files are the shape, and there is no second command", () =>
   assert.equal(readFileSync(join(root, "Cargo.toml"), "utf8").includes('version = "0.2.0"'), true);
   assert.equal(JSON.stringify(catalog).includes("example-conventions.mjs"), false);
 });
+
+test("named review files, a wiki page, and a variable are objects in one fixture", () => {
+  const records = catalog.recordObjects;
+  const bundle = JSON.parse(readFileSync(join(root, records.fixture), "utf8"));
+  assert.equal(bundle.schemaVersion, "1.0.0");
+  assert.deepEqual(bundle.named, records.named);
+  const snapshot = bundle.versions[0];
+  assert.equal(snapshot.id, records.snapshotId);
+  const objects = snapshot.nodes
+    .filter(node => node.object)
+    .map(node => ({ id: node.id, object: node.object, name: node.name, kind: node.kind }));
+  assert.deepEqual(objects, records.objects);
+  assert.equal(snapshot.edges.every(edge => edge.inferred === true && edge.confirmation === undefined), true);
+  const bundleText = JSON.stringify(bundle);
+  assert.equal(bundleText.includes(records.unnamed.wiki), false);
+  assert.equal(bundleText.includes(records.unnamed.variable), false);
+  for (const source of records.sources) {
+    const text = readFileSync(join(root, source.file), "utf8");
+    assert.equal(text.includes(source.text), true, source.file);
+    assert.equal(text.includes(records.unnamed.wiki), false, source.file);
+    assert.equal(text.includes(records.unnamed.variable), false, source.file);
+  }
+  const names = [
+    records.reviewsJoined,
+    records.reviewFile,
+    records.wikiPage,
+    records.variable,
+    records.wikiAbsent,
+    records.variableAbsent,
+    records.wikiScanned,
+    records.variableScanned,
+    records.reviewsScanned,
+    records.wikiNotJoined,
+    records.variableNotJoined,
+    records.reviewNotJoined,
+    records.wikiScanRefused,
+    records.variableScanRefused,
+    records.run,
+    records.edge,
+    records.confirmationRefused,
+  ];
+  const doc = readFileSync(join(root, "docs/example-conventions.md"), "utf8");
+  const skill = readFileSync(join(root, "skills/preview-traceability/SKILL.md"), "utf8");
+  const session = readFileSync(join(root, "skills/session-decision-trace/SKILL.md"), "utf8");
+  const agent = readFileSync(join(root, "agents/preview-reviewer.md"), "utf8");
+  for (const name of names) {
+    assert.equal(doc.includes(name), true, name);
+    assert.equal(skill.includes(name), true, name);
+  }
+  for (const name of [records.wikiPage, records.variable, records.wikiAbsent, records.variableAbsent, records.run]) {
+    assert.equal(session.includes(name), true, name);
+    assert.equal(agent.includes(name), true, name);
+  }
+  assert.equal(skill.includes("node bin/traceblueprint.mjs"), true);
+  assert.equal(session.includes("node bin/traceblueprint.mjs"), true);
+  assert.equal(skill.includes("runner-not-present"), false);
+  assert.equal(session.includes("runner-not-present"), false);
+  assert.equal(doc.includes("node bin/traceblueprint.mjs <artifact>"), true);
+});
