@@ -265,6 +265,24 @@ test('an artifact inside the working directory is not read', () => {
   }
 });
 
+test('a case-variant artifact path inside the working directory is not read', () => {
+  const place = workspace();
+  try {
+    const artifact = writeArtifact(place.reviewed, 'case-inside.json', { token: 'CASE_INSIDE_TOKEN' });
+    const variant = artifact.toUpperCase();
+    if (variant === artifact || !existsSync(variant)) {
+      // Linux release runners usually use case-sensitive filesystems. The
+      // macOS and Windows runners exercise this boundary.
+      return;
+    }
+    const { parsed, stdout } = failure([variant], place.reviewed, 'check_failed');
+    assert.equal(parsed.error.details.outcome, 'artifact-inside-reviewed-tree');
+    assert.equal(stdout.includes('CASE_INSIDE_TOKEN'), false);
+  } finally {
+    place.cleanup();
+  }
+});
+
 test('a sibling directory that only shares a name prefix stays outside', () => {
   const place = workspace();
   try {

@@ -184,15 +184,20 @@ function collectSpecs(text: string): { spec: string; typeOnly: boolean }[] {
     const quote = source[at];
     if (quote !== "'" && quote !== '"' && quote !== '`') return null;
     let value = '';
+    let nonStatic = false;
     let cursor = at + 1;
     while (cursor < length) {
       const char = source[cursor] ?? '';
       if (char === '\\') {
+        // Match scan's conservative static-string rule: escaped module
+        // specifiers are easy to misread, so they are not dependency facts.
+        nonStatic = true;
         value += source[cursor + 1] ?? '';
         cursor += 2;
         continue;
       }
-      if (char === quote) return { end: cursor + 1, value };
+      if (quote === '`' && char === '$' && source[cursor + 1] === '{') nonStatic = true;
+      if (char === quote) return nonStatic ? null : { end: cursor + 1, value };
       value += char;
       cursor += 1;
     }
