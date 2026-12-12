@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "1.0.0",
+  "named": {
+    "reviews": ["queue-note", "ready-note"],
+    "wiki": ["orders"],
+    "variables": ["accent"]
+  },
+  "versions": [
+    {
+      "id": "record-v1",
+      "label": "Named records",
+      "nodes": [
+        {
+          "id": "target:screen",
+          "kind": "target",
+          "label": "Screen"
+        },
+        {
+          "id": "evidence:queue-note",
+          "kind": "evidence",
+          "label": "Queue note",
+          "object": "review-file",
+          "name": "queue-note"
+        },
+        {
+          "id": "evidence:ready-note",
+          "kind": "evidence",
+          "label": "Ready note",
+          "object": "review-file",
+          "name": "ready-note"
+        },
+        {
+          "id": "evidence:orders",
+          "kind": "evidence",
+          "label": "Orders",
+          "object": "wiki-page",
+          "name": "orders"
+        },
+        {
+          "id": "data:accent",
+          "kind": "data",
+          "label": "accent",
+          "object": "variable",
+          "name": "accent"
+        }
+      ],
+      "edges": [
+        {
+          "from": "target:screen",
+          "to": "evidence:queue-note",
+          "type": "documentedBy",
+          "inferred": true
+        },
+        {
+          "from": "target:screen",
+          "to": "evidence:ready-note",
+          "type": "documentedBy",
+          "inferred": true
+        },
+        {
+          "from": "target:screen",
+          "to": "evidence:orders",
+          "type": "documentedBy",
+          "inferred": true
+        },
+        {
+          "from": "target:screen",
+          "to": "data:accent",
+          "type": "readsFrom",
+          "inferred": true
+        }
+      ]
+    }
+  ]
+}

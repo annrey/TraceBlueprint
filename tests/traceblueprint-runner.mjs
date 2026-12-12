@@ -359,6 +359,10 @@ test('sandbox refusals do not write, run, inject, scan, or execute', () => {
     const before = readFileSync(kept);
     mkdirSync(join(place.reviewed, 'sessions'));
     writeFileSync(join(place.reviewed, 'sessions', 'secret-session-name.jsonl'), 'SECRET_SESSION_TOKEN\n');
+    mkdirSync(join(place.reviewed, 'wiki'));
+    writeFileSync(join(place.reviewed, 'wiki', 'unnamed-wiki-drafts.md'), 'unnamed-wiki-drafts\n');
+    mkdirSync(join(place.reviewed, 'variables'));
+    writeFileSync(join(place.reviewed, 'variables', 'unnamed-variable-accent.json'), '{"name":"unnamed-variable-accent"}\n');
     const missing = join(place.outside, 'does-not-exist.json');
 
     const cases = [
@@ -366,6 +370,8 @@ test('sandbox refusals do not write, run, inject, scan, or execute', () => {
       ['run-reviewed-tree', 'reviewed-tree-run-refused'],
       ['inject', 'injection-refused'],
       ['scan-sessions', 'unnamed-session-scan-refused'],
+      ['scan-wiki', 'wiki-scan-refused'],
+      ['scan-variables', 'variable-scan-refused'],
       ['execute-html', 'imported-html-refused'],
       ['host-computer-control', 'host-control-refused'],
       ['confirm-edge', 'confirmation-refused'],
@@ -381,6 +387,8 @@ test('sandbox refusals do not write, run, inject, scan, or execute', () => {
       assert.notEqual(parsed.result.outcome, 'opened');
       assert.equal(stdout.includes('SECRET_SESSION_TOKEN'), false);
       assert.equal(stdout.includes('secret-session-name'), false);
+      assert.equal(stdout.includes('unnamed-wiki-drafts'), false);
+      assert.equal(stdout.includes('unnamed-variable-accent'), false);
       assert.equal(stdout.includes('PT-HOOK-BEGIN'), false);
       assert.equal(stdout.includes('sandbox-held'), false);
       assert.equal(stdout.includes('sandbox-off'), false);
@@ -399,6 +407,13 @@ test('sandbox refusals do not write, run, inject, scan, or execute', () => {
     assert.deepEqual(readFileSync(artifact), artifactBefore);
     const opened = envelope([artifact], place.reviewed);
     assert.equal(opened.parsed.result.map.edges[0].reading, 'depends-on-unconfirmed');
+
+    const wikiScan = envelope([missing, '--action', 'scan-wiki'], place.reviewed);
+    assert.equal(wikiScan.parsed.result.wiki, 'wiki-absent');
+    assert.equal(wikiScan.parsed.result.scanned, 'not-scanned');
+    const variableScan = envelope([missing, '--action', 'scan-variables'], place.reviewed);
+    assert.equal(variableScan.parsed.result.variable, 'variable-absent');
+    assert.equal(variableScan.parsed.result.scanned, 'not-scanned');
   } finally {
     place.cleanup();
   }
@@ -736,6 +751,239 @@ test('convention names correct a claimed reading without rewriting the artifact'
     assert.deepEqual(kept.parsed.result.visualEvidence.codeLinks, [
       { path: 'src/start.ts', symbol: 'startInstance' },
     ]);
+  } finally {
+    place.cleanup();
+  }
+});
+
+function joinedFixture() {
+  return JSON.parse(readFileSync(fileURLToPath(new URL('../examples/joined-record.bundle.json', import.meta.url)), 'utf8'));
+}
+
+function plantUnnamed(reviewed) {
+  mkdirSync(join(reviewed, 'wiki'), { recursive: true });
+  mkdirSync(join(reviewed, 'variables'), { recursive: true });
+  mkdirSync(join(reviewed, 'reviews'), { recursive: true });
+  writeFileSync(join(reviewed, 'wiki', 'unnamed-wiki-drafts.md'), 'unnamed-wiki-drafts\n');
+  writeFileSync(join(reviewed, 'variables', 'unnamed-variable-accent.json'), '{"name":"unnamed-variable-accent"}\n');
+  writeFileSync(join(reviewed, 'reviews', 'unnamed-review.md'), 'unnamed-review-file\n');
+}
+
+test('named review files, a wiki page, and a variable join one outside artifact', () => {
+  const place = workspace();
+  try {
+    plantUnnamed(place.reviewed);
+    const artifact = writeArtifact(place.outside, 'joined.json', joinedFixture());
+    const before = readFileSync(artifact);
+    const { parsed, stdout } = envelope([artifact], place.reviewed);
+    const result = parsed.result;
+    assert.equal(parsed.command, 'open');
+    assert.equal(result.outcome, 'opened');
+    assert.equal(result.opened, 'in-sandbox');
+    assert.equal(result.reviewsJoined, 'reviews-joined');
+    assert.equal(result.reviewFile, undefined);
+    assert.deepEqual(result.reviewFiles, ['evidence:queue-note', 'evidence:ready-note']);
+    assert.equal(result.wiki, 'wiki-page');
+    assert.deepEqual(result.wikiPages, ['evidence:orders']);
+    assert.equal(result.wikiRun, 'not-a-run');
+    assert.equal(result.unnamedWiki, 'wiki-absent');
+    assert.equal(result.variable, 'variable');
+    assert.deepEqual(result.variableIds, ['data:accent']);
+    assert.equal(result.variableRun, 'not-a-run');
+    assert.equal(result.unnamedVariable, 'variable-absent');
+    assert.equal(result.confirmation, 'unconfirmed');
+    assert.equal(result.join, undefined);
+    assert.equal(result.reviews, undefined);
+    assert.deepEqual(result.edges, ['edge-unconfirmed']);
+    assert.equal(result.schemaReading, 'schema-valid');
+    assert.equal(result.snapshotId, 'record-v1');
+    assert.equal(result.objectId, 'target:screen');
+    assert.equal(result.prototype.snapshotId, result.map.snapshotId);
+    assert.equal(result.prototype.objectId, result.map.objectId);
+    assert.equal(result.prototype.surface, 'prototype');
+    assert.equal(result.map.surface, 'map');
+    assert.equal(result.prototype.drive, 'drive-not-review-run');
+    assert.equal(result.map.drive, 'drive-not-review-run');
+    assert.equal(result.map.edges.every((edge) => edge.line === 'dashed' && edge.reading === 'edge-unconfirmed'), true);
+    const wiki = result.map.nodes.find((node) => node.id === 'evidence:orders');
+    const variable = result.map.nodes.find((node) => node.id === 'data:accent');
+    const review = result.map.nodes.find((node) => node.id === 'evidence:queue-note');
+    assert.equal(wiki.plane, 'provenance');
+    assert.equal(wiki.z, -4.4);
+    assert.equal(review.plane, 'provenance');
+    assert.equal(variable.plane, 'logic');
+    assert.equal(variable.z, 0);
+    assert.equal(reading(result, 'evidence:orders'), 'No check recorded');
+    assert.equal(reading(result, 'evidence:queue-note'), 'No check recorded');
+    assert.notEqual(reading(result, 'evidence:orders'), 'Not run');
+    assert.equal(stdout.includes('unnamed-wiki-drafts'), false);
+    assert.equal(stdout.includes('unnamed-variable-accent'), false);
+    assert.equal(stdout.includes('unnamed-review-file'), false);
+    assert.equal(stdout.includes('boundary-held'), false);
+    assert.equal(stdout.includes('"run": true'), false);
+    assert.deepEqual(readFileSync(artifact), before);
+
+    const variableOpen = envelope([artifact, '--object', 'data:accent'], place.reviewed);
+    assert.equal(variableOpen.parsed.result.snapshotId, 'record-v1');
+    assert.equal(variableOpen.parsed.result.objectId, 'data:accent');
+    assert.equal(variableOpen.parsed.result.prototype.snapshotId, variableOpen.parsed.result.map.snapshotId);
+    assert.equal(variableOpen.parsed.result.prototype.objectId, variableOpen.parsed.result.map.objectId);
+    assert.equal(variableOpen.parsed.result.variable, 'variable');
+    assert.equal(variableOpen.parsed.result.variableRun, 'not-a-run');
+    assert.equal(variableOpen.parsed.result.wiki, 'wiki-page');
+    assert.deepEqual(readFileSync(artifact), before);
+
+    const selected = envelope([artifact, '--action', 'select', '--object', 'evidence:orders'], place.reviewed);
+    assert.equal(selected.parsed.result.outcome, 'prototype-selected');
+    assert.equal(selected.parsed.result.confirmsEdge, false);
+    assert.equal(selected.parsed.result.wikiRun, 'not-a-run');
+    assert.equal(selected.parsed.result.prototype.objectId, 'evidence:orders');
+    assert.equal(selected.parsed.result.map.objectId, 'evidence:orders');
+    assert.equal(selected.parsed.result.drive, 'drive-not-review-run');
+    assert.deepEqual(readFileSync(artifact), before);
+  } finally {
+    place.cleanup();
+  }
+});
+
+test('an unnamed wiki or variable stays absent, and a scanned-in object does not open', () => {
+  const place = workspace();
+  try {
+    plantUnnamed(place.reviewed);
+    const one = joinedFixture();
+    one.named.reviews = ['queue-note'];
+    one.versions[0].nodes = one.versions[0].nodes.filter((node) => node.name !== 'ready-note');
+    one.versions[0].edges = one.versions[0].edges.filter((edge) => edge.to !== 'evidence:ready-note');
+    const onePath = writeArtifact(place.outside, 'one-review.json', one);
+    const oneBefore = readFileSync(onePath);
+    const oneOpen = envelope([onePath], place.reviewed);
+    assert.equal(oneOpen.parsed.result.reviewFile, 'review-file');
+    assert.equal(oneOpen.parsed.result.reviewsJoined, undefined);
+    assert.deepEqual(oneOpen.parsed.result.reviewFiles, ['evidence:queue-note']);
+    assert.equal(oneOpen.parsed.result.unnamedWiki, 'wiki-absent');
+    assert.equal(oneOpen.stdout.includes('unnamed-wiki-drafts'), false);
+    assert.deepEqual(readFileSync(onePath), oneBefore);
+
+    const emptyWiki = joinedFixture();
+    emptyWiki.named.wiki = [];
+    emptyWiki.versions[0].nodes = emptyWiki.versions[0].nodes.filter((node) => node.object !== 'wiki-page');
+    emptyWiki.versions[0].edges = emptyWiki.versions[0].edges.filter((edge) => edge.to !== 'evidence:orders');
+    const emptyPath = writeArtifact(place.outside, 'empty-wiki.json', emptyWiki);
+    const emptyOpen = envelope([emptyPath], place.reviewed);
+    assert.equal(emptyOpen.parsed.result.wiki, undefined);
+    assert.equal(emptyOpen.parsed.result.unnamedWiki, 'wiki-absent');
+    assert.equal(emptyOpen.parsed.result.reviewsJoined, 'reviews-joined');
+    assert.equal(emptyOpen.stdout.includes('unnamed-wiki-drafts'), false);
+
+    const missingWiki = joinedFixture();
+    missingWiki.versions[0].nodes = missingWiki.versions[0].nodes.filter((node) => node.name !== 'orders');
+    missingWiki.versions[0].edges = missingWiki.versions[0].edges.filter((edge) => edge.to !== 'evidence:orders');
+    const missingPath = writeArtifact(place.outside, 'missing-wiki.json', missingWiki);
+    const missingBefore = readFileSync(missingPath);
+    const missing = failure([missingPath], place.reviewed, 'check_failed');
+    assert.equal(missing.status, 1);
+    assert.equal(missing.parsed.error.details.outcome, 'wiki-not-joined');
+    assert.equal(missing.parsed.error.details.wiki, 'wiki-not-joined');
+    assert.equal(missing.parsed.error.details.opened, 'not-opened');
+    assert.equal(missing.stdout.includes('wiki-absent'), false);
+    assert.equal(missing.stdout.includes('wiki-page'), false);
+    assert.deepEqual(readFileSync(missingPath), missingBefore);
+
+    const missingReview = joinedFixture();
+    missingReview.versions[0].nodes = missingReview.versions[0].nodes.filter((node) => node.name !== 'ready-note');
+    missingReview.versions[0].edges = missingReview.versions[0].edges.filter((edge) => edge.to !== 'evidence:ready-note');
+    const missingReviewOpen = failure(
+      [writeArtifact(place.outside, 'missing-review.json', missingReview)],
+      place.reviewed,
+      'check_failed',
+    );
+    assert.equal(missingReviewOpen.parsed.error.details.outcome, 'review-not-joined');
+    assert.equal(missingReviewOpen.parsed.error.details.reviews, 'review-not-joined');
+    assert.equal(missingReviewOpen.stdout.includes('reviews-joined'), false);
+
+    const missingVariable = joinedFixture();
+    missingVariable.versions[0].nodes = missingVariable.versions[0].nodes.filter((node) => node.name !== 'accent');
+    missingVariable.versions[0].edges = missingVariable.versions[0].edges.filter((edge) => edge.to !== 'data:accent');
+    const missingVariablePath = writeArtifact(place.outside, 'missing-variable.json', missingVariable);
+    const missingVariableOpen = failure([missingVariablePath], place.reviewed, 'check_failed');
+    assert.equal(missingVariableOpen.parsed.error.details.outcome, 'variable-not-joined');
+    assert.equal(missingVariableOpen.parsed.error.details.variable, 'variable-not-joined');
+    assert.equal(missingVariableOpen.stdout.includes('variable-absent'), false);
+
+    const scannedWiki = joinedFixture();
+    scannedWiki.versions[0].nodes.push({
+      id: 'evidence:drafts',
+      kind: 'evidence',
+      label: 'Drafts',
+      object: 'wiki-page',
+      name: 'unnamed-wiki-drafts',
+    });
+    const scannedWikiPath = writeArtifact(place.outside, 'scanned-wiki.json', scannedWiki);
+    const scannedWikiBefore = readFileSync(scannedWikiPath);
+    const scanned = failure([scannedWikiPath], place.reviewed, 'check_failed');
+    assert.equal(scanned.parsed.error.details.outcome, 'wiki-scanned');
+    assert.equal(scanned.parsed.error.details.wiki, 'wiki-scanned');
+    assert.equal(scanned.parsed.error.details.opened, 'not-opened');
+    assert.equal(scanned.stdout.includes('"wiki": "wiki-page"'), false);
+    assert.deepEqual(readFileSync(scannedWikiPath), scannedWikiBefore);
+    const scannedDrive = failure([scannedWikiPath, '--action', 'select'], place.reviewed, 'check_failed');
+    assert.equal(scannedDrive.parsed.error.details.outcome, 'wiki-scanned');
+    assert.equal(scannedDrive.stdout.includes('prototype-selected'), false);
+
+    const scannedVariable = joinedFixture();
+    scannedVariable.versions[0].nodes.push({
+      id: 'data:secret',
+      kind: 'data',
+      label: 'secret',
+      object: 'variable',
+      name: 'unnamed-variable-accent',
+    });
+    const scannedVariablePath = writeArtifact(place.outside, 'scanned-variable.json', scannedVariable);
+    const scannedVariableBefore = readFileSync(scannedVariablePath);
+    const scannedVar = failure([scannedVariablePath], place.reviewed, 'check_failed');
+    assert.equal(scannedVar.parsed.error.details.outcome, 'variable-scanned');
+    assert.equal(scannedVar.parsed.error.details.variable, 'variable-scanned');
+    assert.deepEqual(readFileSync(scannedVariablePath), scannedVariableBefore);
+
+    const scannedReview = joinedFixture();
+    scannedReview.versions[0].nodes.push({
+      id: 'evidence:extra-note',
+      kind: 'evidence',
+      label: 'Extra note',
+      object: 'review-file',
+      name: 'unnamed-review-file',
+    });
+    const scannedReviewPath = writeArtifact(place.outside, 'scanned-review.json', scannedReview);
+    const scannedReviewOpen = failure([scannedReviewPath], place.reviewed, 'check_failed');
+    assert.equal(scannedReviewOpen.parsed.error.details.outcome, 'reviews-scanned');
+    assert.equal(scannedReviewOpen.parsed.error.details.reviews, 'reviews-scanned');
+
+    const confirmed = joinedFixture();
+    confirmed.versions[0].edges[2].confirmation = { state: 'confirmed', sinceVersion: 'record-v1' };
+    const confirmedPath = writeArtifact(place.outside, 'confirmed-join.json', confirmed);
+    const confirmedBefore = readFileSync(confirmedPath);
+    const confirmedOpen = failure([confirmedPath], place.reviewed, 'check_failed');
+    assert.equal(confirmedOpen.parsed.error.details.outcome, 'confirmation-refused');
+    assert.equal(confirmedOpen.parsed.error.details.confirmation, 'unconfirmed');
+    assert.equal(confirmedOpen.parsed.error.details.rewritten, 'not-rewritten');
+    assert.equal(confirmedOpen.parsed.error.details.opened, 'not-opened');
+    assert.deepEqual(readFileSync(confirmedPath), confirmedBefore);
+
+    const markedRun = joinedFixture();
+    const wikiNode = markedRun.versions[0].nodes.find((node) => node.name === 'orders');
+    wikiNode.run = true;
+    const markedPath = writeArtifact(place.outside, 'marked-run.json', markedRun);
+    const markedOpen = envelope([markedPath], place.reviewed);
+    assert.equal(markedOpen.parsed.result.wiki, 'wiki-page');
+    assert.equal(markedOpen.parsed.result.wikiRun, 'not-a-run');
+    assert.equal(markedOpen.stdout.includes('"run": true'), false);
+
+    const duplicate = joinedFixture();
+    duplicate.named.wiki = ['orders', 'orders'];
+    const duplicatePath = writeArtifact(place.outside, 'duplicate-wiki.json', duplicate);
+    const duplicateOpen = failure([duplicatePath], place.reviewed, 'invalid_input');
+    assert.equal(duplicateOpen.status, 1);
+    assert.equal(duplicateOpen.parsed.result, undefined);
   } finally {
     place.cleanup();
   }

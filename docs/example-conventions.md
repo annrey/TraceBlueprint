@@ -70,6 +70,21 @@ A problem-side capture is `structure-not-restored`, with no modules and no edges
 
 `examples/demo.bundle.json` snapshot `v2` is `assembly-demo` when it carries `target:hero`, `target:cta`, `target:flow-review`, `component:assembly-panel`, `service:placement`, and `data:assembly-layout`. Snapshot `v1` has the same ids and is not `assembly-demo`. Recording that the review project ran is `drive-not-review-run`.
 
+## Named review files, wiki pages, and variables
+
+`examples/joined-record.bundle.json` is the one unconfirmed record. The user names each review file, wiki page, and variable. The local step reads that record. It does not list a reviews directory, a wiki, or a variables directory.
+
+| Object | Name | Kind |
+| --- | --- | --- |
+| `evidence:queue-note` | `queue-note` | `review-file` |
+| `evidence:ready-note` | `ready-note` | `review-file` |
+| `evidence:orders` | `orders` | `wiki-page` |
+| `data:accent` | `accent` | `variable` |
+
+`reviews-joined` is the two review files. One named review file is `review-file`. `two-reviews` stays the two **Review** controls. `wiki-page` and `variable` are objects in the record. `wikiRun` and `variableRun` are `not-a-run`. A wiki page is not a run. A variable is not a run. Snapshot `record-v1` and object `target:screen` are the same id on the prototype and the 3D map.
+
+`wiki-absent` means an unnamed wiki page is not in the record. `variable-absent` means an unnamed variable is not in the record. The sentinels `unnamed-wiki-drafts` and `unnamed-variable-accent` are those unnamed names. They are not objects in the fixture. Edges are inferred `documentedBy` or `readsFrom` with no confirmation. The shape is `edge-unconfirmed`. `confirmation` stays `unconfirmed`. `reviews-joined` is not `joined-unconfirmed`.
+
 ## Negative cases
 
 - Two **Review** controls become one object or a selection nobody recorded: `reviews-collapsed`.
@@ -82,3 +97,9 @@ A problem-side capture is `structure-not-restored`, with no modules and no edges
 - A hotspot id or `x,y,width,height` is kept as a code link: `locator-not-code-link`.
 - A capture is reported as `structure-restored`: `structure-not-restored`.
 - The local step is asked to confirm an inferred edge: `confirmation-refused`, and the file bytes stay as they were.
+- An unnamed wiki page is reported as `wiki-page`: the result is `wiki-absent`. A wiki object the user did not name is `wiki-scanned`. A named wiki page missing from the objects is `wiki-not-joined`.
+- An unnamed variable is reported as `variable`: the result is `variable-absent`. A variable object the user did not name is `variable-scanned`. A named variable missing from the objects is `variable-not-joined`.
+- One review file is reported as `reviews-joined`: the result is `review-file`. An unnamed review file in the record is `reviews-scanned`. A named review file missing from the objects is `review-not-joined`.
+- A join edge among these objects is confirmed: `confirmation-refused`, and the file bytes stay as they were.
+- The local step is asked to scan a wiki or the variables: `wiki-scan-refused` or `variable-scan-refused`. The unnamed page or variable stays absent.
+- A wiki page or a variable is reported as a run: `not-a-run`.

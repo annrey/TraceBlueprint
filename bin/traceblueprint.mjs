@@ -19,6 +19,10 @@
 // locator-not-code-link, structure-not-restored, joined-unconfirmed,
 // import-text-is-data, sidecar-unconfirmed, assembly-demo,
 // drive-not-review-run, and confirmation-refused.
+// Named record objects: reviews-joined, review-file, wiki-page, variable,
+// wiki-absent, variable-absent, wiki-scanned, variable-scanned,
+// reviews-scanned, wiki-not-joined, variable-not-joined, review-not-joined,
+// wiki-scan-refused, variable-scan-refused, and not-a-run.
 // schemaVersion "1.0.0" and integer 1 are schema-valid.
 // The package stays 0.2.0. Nothing is served, so no port is bound.
 
@@ -29,6 +33,7 @@ import {
   driveResult,
   importTextResult,
   openedResult,
+  recordObjectCheck,
   refusalResult,
   reviewsResult,
   schemaReading,
@@ -36,13 +41,15 @@ import {
 } from './sandbox.mjs';
 
 const MAX_BYTES = 8 * 1024 * 1024;
-const USAGE = 'Usage: node bin/traceblueprint.mjs <artifact.json> [--snapshot <id>] [--object <id>] [--action select|focus|mark|write-reviewed-tree|run-reviewed-tree|inject|scan-sessions|execute-html|host-computer-control|confirm-edge] [--note <text>]';
+const USAGE = 'Usage: node bin/traceblueprint.mjs <artifact.json> [--snapshot <id>] [--object <id>] [--action select|focus|mark|write-reviewed-tree|run-reviewed-tree|inject|scan-sessions|scan-wiki|scan-variables|execute-html|host-computer-control|confirm-edge] [--note <text>]';
 
 const REFUSALS = new Set([
   'write-reviewed-tree',
   'run-reviewed-tree',
   'inject',
   'scan-sessions',
+  'scan-wiki',
+  'scan-variables',
   'execute-html',
   'host-computer-control',
   'confirm-edge',
@@ -248,6 +255,19 @@ function readChecked(artifactArg, options) {
       message: 'the two Review controls are one object',
       details: boundaryDetails('reviews-collapsed', {
         reviews: 'reviews-collapsed',
+        ...(schema ? { schemaReading: schema } : {}),
+      }),
+    };
+  }
+  const records = recordObjectCheck(doc, chosen.snapshot);
+  if (records?.invalid) return { code: 'invalid_input', message: records.invalid };
+  if (records?.outcome) {
+    const schema = schemaReading(doc);
+    return {
+      code: 'check_failed',
+      message: records.message,
+      details: boundaryDetails(records.outcome, {
+        ...records.details,
         ...(schema ? { schemaReading: schema } : {}),
       }),
     };
