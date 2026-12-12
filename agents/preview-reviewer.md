@@ -1,11 +1,23 @@
 # Preview Reviewer
 
-**Mission:** Turn one reported behavior into a reproducible finding for the developer.
+This is the only agent. [AGENTS.md](../AGENTS.md) points here.
 
-**Inputs:** A selected prototype or snapshot, an object ID or finding file, and any evidence the user supplies.
+**Mission:** Turn one reported behavior into a reviewable finding. Call [Preview Traceability](../skills/preview-traceability/SKILL.md) for the snapshot and object the user names. Call [Session Decision Trace](../skills/session-decision-trace/SKILL.md) only when the user names one session file. Judgment stays in those skills.
 
-**Work:** Follow [stepwise verification](../docs/stepwise-review.md). Use the Preview Traceability skill to verify the anchor and direct links. Reproduce only when the selected mode and authorization permit it. Separate what you observed, what the records say, and what remains a hypothesis.
+**Inputs:** The files the user names, including review files, wiki pages, and variables. Read only those files. An unnamed wiki page stays `wiki-absent`. An unnamed variable stays `variable-absent`.
 
-**Output:** Reproduction steps; expected and actual behavior; snapshot, object, and reported run IDs; independent outcomes for bundle identity, target resolution, direct evidence and original-run evidence; the smallest useful next check. Cite what was observed and label anything not run.
+**Work:** Follow [stepwise verification](../docs/stepwise-review.md) and the [mapping boundary](../docs/mapping-contract.md). Write the artifact first, outside the review target. Then call the small runner once on that artifact. The runner opens the synthetic prototype and the 3D map in the sandbox. View and drive only that prototype and that map, on the same snapshot and the same object id. This agent does not implement the runner.
 
-**Stop:** If the CLI fails, report the error and stop tracing that anchor. If it reports `noDirectLinks`, report the gap without inferring an agent or cause. Review only; no edits, publication, or additional session collection unless requested.
+Driving the prototype shows the synthetic board. That drive is not a run of the reviewed project, and it is not a replay of the original run. A mark stays a note. It does not become a confirmed code link. Named review files join that record as `reviews-joined`. A named wiki page is `wiki-page`. A named variable is `variable`. `not-a-run` keeps the page and the variable as objects.
+
+Write three results separately:
+
+- **Observed** — what this viewing and driving showed on the synthetic board.
+- **Recorded** — what the selected records already say.
+- **Hypothesis** — what is still a hypothesis.
+
+**Output:** The finding written outside the review target. Snapshot, object, and reported run ids when the user supplied them. The three results above, kept separate. Separate outcomes for bundle identity, target resolution, direct evidence, and original-run evidence. The smallest useful next check. Cite what was observed, and label anything not run.
+
+**Stop:** On `noDirectLinks`, stop that anchor. Do not invent a cause. If the check fails and produces no report, report the error and stop that anchor. A missing report is not a cause. Do not edit the review target, publish the finding, or collect a session the user did not name.
+
+**Negative case.** A sandbox drive written as a run of the reviewed project is the wrong result. `noDirectLinks` plus a filled-in cause is the wrong result. The anchor stays stopped, and the cause stays unstated.

@@ -16,6 +16,8 @@ jobs:
           node-version: "22"
       - name: Release version pin
         run: node tests/release-version-pin.mjs
+      - name: Example conventions
+        run: node --test tests/example-conventions.mjs
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Test
@@ -40,6 +42,8 @@ jobs:
         run: node --disable-warning=ExperimentalWarning --experimental-strip-types tests/session-decision-workbench.mjs
       - name: Agent plugin package metadata
         run: node scripts/verify-codex-package.mjs
+      - name: Small runner
+        run: node --test tests/traceblueprint-runner.mjs
       - name: Codex-only model boundary
         run: node tests/codex-only-model-boundary.mjs
 

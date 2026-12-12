@@ -90,6 +90,14 @@ These five readings are not a `Relation`. A validated bundle still has the same 
 
 A tidy directory, a bundle whose `schemaVersion` is `"1.0.0"`, `joined-unconfirmed`, a path status of `found`, and `visual-locator` are not `boundary-held`. A problem-side capture with no dependency facts stays `structure-not-restored`. The reading does not restore the selected tree. It is not a ranker score. `cache-candidate-model` and `map-candidates` stay `unavailable`. This report does not close the 0.3 timing gate, the 0.4 independent-project gate, or the 0.5 signature gate, and it is not a v1.0 release. The package stays 0.2.0 and the bundle schema stays `"1.0.0"`.
 
+## Named review files, wiki pages, and variables
+
+The user names each review file, wiki page, and variable. Those files become objects in one unconfirmed record written outside the reviewed tree. The local step opens that record. It does not list a directory of reviews, a wiki, or variables, and it does not write or run the reviewed tree.
+
+`reviews-joined` is two or more named review files. One named review file is `review-file`. `two-reviews` remains the two Review controls. `wiki-page` is a named wiki page. `variable` is a named variable. Both are objects in the record. `not-a-run` means the page or the variable is not a run of the reviewed project.
+
+`wiki-absent` means an unnamed wiki page is not in the record. `variable-absent` means an unnamed variable is not in the record. A named page or variable missing from the objects is `wiki-not-joined` or `variable-not-joined`. An object the user did not name is `wiki-scanned`, `variable-scanned`, or `reviews-scanned`. Edges stay inferred and unconfirmed (`edge-unconfirmed`). A confirmed join edge is `confirmation-refused`. Confirmation remains a later explicit act. The package stays 0.2.0.
+
 ## Trial confinement
 
 The default above stays in force. `sandbox` in `src/sandbox.rs` is a separate trial, and it is off unless the caller passes `--mode on`. The default result is `sandbox-off`: the command does not open the target, does not write a probe, and does not start a process. A throwaway path that already sits inside the target does not turn the trial on.
