@@ -8,6 +8,7 @@
   "extensions": {
     "com.openai": {
       "requires_local_executor": true,
+      "localStep": "node bin/traceblueprint.mjs",
       "interface": {
         "displayName": "TraceBlueprint",
         "shortDescription": "Trace selected session decisions, actions, and evidence locally",
