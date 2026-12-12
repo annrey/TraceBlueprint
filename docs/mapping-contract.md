@@ -97,3 +97,13 @@ The user names each review file, wiki page, and variable. Those files become obj
 `reviews-joined` is two or more named review files. One named review file is `review-file`. `two-reviews` remains the two Review controls. `wiki-page` is a named wiki page. `variable` is a named variable. Both are objects in the record. `not-a-run` means the page or the variable is not a run of the reviewed project.
 
 `wiki-absent` means an unnamed wiki page is not in the record. `variable-absent` means an unnamed variable is not in the record. A named page or variable missing from the objects is `wiki-not-joined` or `variable-not-joined`. An object the user did not name is `wiki-scanned`, `variable-scanned`, or `reviews-scanned`. Edges stay inferred and unconfirmed (`edge-unconfirmed`). A confirmed join edge is `confirmation-refused`. Confirmation remains a later explicit act. The package stays 0.2.0.
+
+## Trial confinement
+
+The default above stays in force. `sandbox` in `src/sandbox.rs` is a separate trial, and it is off unless the caller passes `--mode on`. The default result is `sandbox-off`: the command does not open the target, does not write a probe, and does not start a process. A throwaway path that already sits inside the target does not turn the trial on.
+
+`sandbox-held` requires that explicit mode and a process whose filesystem capability is a throwaway directory outside the target. The capability is a `cap-std` directory opened at the canonical throwaway path. The trial may write `sandbox-probe.txt` there and nowhere else. It does not run the reviewed project, does not inject into it, and does not call a provider API. Docker, E2B, and Daytona are not dependencies. This trial is not the [optional hook contract](rpd.md#optional-hook-contract), and it does not install a hook.
+
+`sandbox-refused` is the explicit mode, or a mode value that only looks on, when the throwaway path is the target, sits inside it, or contains it, including through a symlink. The same result covers a request to execute the target, inject into it, or call a provider. The trial writes nothing in that case. `sandbox-held` would accept the flag and still be the wrong result.
+
+A problem-side capture stays `structure-not-restored`. `serve` still binds `127.0.0.1` and still answers only `localhost`, `127.0.0.1`, `[::1]`, or an empty Host. `cache-candidate-model` and `map-candidates` stay `unavailable`. The package stays 0.2.0. This trial is not a v1.0 release, and it does not make the workbench a container runtime.

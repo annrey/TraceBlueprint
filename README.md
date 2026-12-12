@@ -34,6 +34,7 @@ The current canvas runs its own synthetic fixture. Imported bundles represent se
 - A project tree restored from a problem-side capture or a screenshot. The 3D map shows logic that was selected or recorded.
 - Edits to the mapped target. Default mapping does not inject scripts, add SDKs, edit the target, attach a debugger, or execute imported HTML.
 - Execution of an imported page or of the mapped application. Only the built-in demo runs the synthetic assembly.
+- A container around the reviewed project. `sandbox` is a separate trial and stays off unless `--mode on` is passed. It does not run that project, inject into it, or call a provider API. Docker, E2B, and Daytona are not dependencies.
 - Automatic collection of agent sessions, hidden reasoning, or publication of local project data.
 - Live ingestion of agent transcripts.
 - An embedded model. The ranker stays retired. This release does not embed cognee or fastembed-rs.

@@ -99,6 +99,7 @@ mod impact;
 mod path_query;
 mod export_walkthrough;
 mod project_index;
+mod sandbox;
 mod scan;
 mod session_decisions;
 
@@ -122,11 +123,13 @@ const USAGE: &str = "Usage:
   preview-provenance check-mapping-proof <bundle.json> <snapshot-id> <object-id> [--finding <finding.json>]
   preview-provenance record-candidate-decision <ledger.json> <bundle.json> <snapshot-id> <object-id> <source-node-id> --decision confirmed|rejected [--note <text>]
   preview-provenance confirm <bundle.json> <snapshot-id> (<from-id> <to-id> [--type <type>] | --all)
+  preview-provenance sandbox [--mode on --target <dir> --throwaway <dir>]
   preview-provenance serve [bundle.json]
   preview-provenance [bundle.json]
   preview-provenance --help
 
 Without a path, serve examples/demo.bundle.json.
+sandbox stays sandbox-off unless --mode on confines a throwaway directory outside the target. The trial does not run the selected target.
 Inspect shows the selected object and its direct edges as JSON.
 Index lists or searches a selected snapshot without opening source files.
 Review validates a local finding against a bundle and reports explicit links.";
@@ -2914,6 +2917,7 @@ fn run_batch_command(args: &[std::ffi::OsString]) -> Result<CliSuccess, CliError
             "unavailable",
             "Built-in model downloads and inference have been removed. Use Codex explicitly for AI assistance; local scan and review do not require a model.",
         )),
+        "sandbox" => Ok(cli_success("sandbox", sandbox::run(&args[1..])?, None)),
         "scan" if args.len() >= 2 => {
             let root = PathBuf::from(&args[1]);
             let (snapshot, into) = match &args[2..] {
@@ -3027,7 +3031,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Some((path.clone(), "read-only", Some(path)))
         }
         (Some(command), _) if command.starts_with('-') => None,
-        (Some("validate" | "migrate" | "inspect" | "export-walkthrough" | "index" | "impact" | "path" | "review" | "import" | "session-decisions" | "scan" | "cache-candidate-model" | "map-candidates" | "check-mapping-proof" | "record-candidate-decision" | "confirm"), _) => None,
+        (Some("validate" | "migrate" | "inspect" | "export-walkthrough" | "index" | "impact" | "path" | "review" | "import" | "session-decisions" | "scan" | "sandbox" | "cache-candidate-model" | "map-candidates" | "check-mapping-proof" | "record-candidate-decision" | "confirm"), _) => None,
         (Some(_), [_]) => args.first().map(|path| {
             let path = PathBuf::from(path);
             (path.clone(), "read-only", Some(path))

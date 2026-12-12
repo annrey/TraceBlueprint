@@ -6,7 +6,7 @@ The list shape â€” a short named rule, the place it already lives, and a check â
 
 ## Invariants
 
-1. **Leave the target untouched.** Default mapping reads the artifact or source the user selected. It does not inject a script, add an SDK, edit the target, attach a debugger, or execute imported HTML. `scan` drafts a bundle from a TypeScript or JavaScript tree and does not run that tree. `readArchitecture` reads selected source texts and returns its report. It does not write the reading back into the selected tree. The runnable demo is the synthetic assembly. `isAssemblySnapshot` in `web/src/assembly.ts` requires preview mode `assembly-demo`, snapshot `v2`, and the built-in assembly node ids. A note cannot confirm a code link: `AnnotationTask` fixes `confirmsEdge` to `false` in `web/src/board.ts`.
+1. **Leave the target untouched.** Default mapping reads the artifact or source the user selected. It does not inject a script, add an SDK, edit the target, attach a debugger, or execute imported HTML. `scan` drafts a bundle from a TypeScript or JavaScript tree and does not run that tree. `readArchitecture` reads selected source texts and returns its report. It does not write the reading back into the selected tree. The runnable demo is the synthetic assembly. `isAssemblySnapshot` in `web/src/assembly.ts` requires preview mode `assembly-demo`, snapshot `v2`, and the built-in assembly node ids. A note cannot confirm a code link: `AnnotationTask` fixes `confirmsEdge` to `false` in `web/src/board.ts`. The confinement trial in `src/sandbox.rs` is off by default. It is not mapping, and it does not execute the selected tree.
 
 2. **Name the result. Keep independent outcomes separate.** The implementations already use distinct names:
 
@@ -18,6 +18,7 @@ The list shape â€” a short named rule, the place it already lives, and a check â
    | Visual evidence, `src/main.rs` | `visual-locator`, `no-visual-locator`, `locator-not-code-link` | A frame rectangle reported as a `codeLinks` path or symbol |
    | Architecture reading, `web/src/architecture-reading.ts` | `boundary-held`, `boundary-missing`, `dependency-cycle`, `god-object`, `ball-of-mud` | A tidy directory, a schema-valid bundle, `joined-unconfirmed`, a found path, or `visual-locator` read as a held boundary |
    | Record objects, `bin/sandbox.mjs` | `reviews-joined`, `review-file`, `wiki-page`, `variable`, `wiki-absent`, `variable-absent` | An unnamed wiki page or variable scanned in and reported as `wiki-page` or `variable` |
+   | Trial confinement, `src/sandbox.rs` | `sandbox-off`, `sandbox-held`, `sandbox-refused` | `--mode on` with the throwaway directory inside the target reported as held |
    | Finding save, `web/src/finding-store.ts` | `saved`, `rejected`, `uncertain` | A lost POST acknowledgement treated as a stored finding |
    | Board save, `web/src/board.ts` | `saved`, `conflict`, `unavailable` | A note that changed since it was read, overwritten |
    | Archive read, `src/findings.rs` | bytes, `Missing`, `Unreadable`, `DigestMismatch` | An unreadable file reported as a missing archive |
@@ -62,6 +63,8 @@ A hotspot read as visual evidence is `visual-locator` with the rectangle, or `no
 A tidy `src/ui`, `src/application`, `src/domain` tree whose screen imports domain directly is `boundary-missing`. The same shape with an allowed cycle is `dependency-cycle`, and that cycle is not `ball-of-mud`. A tidy `features/` tree with no named boundary is `ball-of-mud`. `boundary-held` would accept the folders and still be the wrong result. A capture with no dependency facts stays `structure-not-restored`. The reading stays `unconfirmed`, is not a `Relation`, and is not written into the selected tree. A long file with one responsibility is not `god-object`.
 
 Named review files, a wiki page, and a variable are objects in one unconfirmed record. `reviews-joined` keeps two or more review files. `wiki-page` and `variable` are those objects, and `not-a-run` keeps each of them off a run of the reviewed project. An unnamed wiki page is `wiki-absent`. An unnamed variable is `variable-absent`. Reporting either as `wiki-page` or `variable` because a directory listed it is `wiki-scanned` or `variable-scanned`. A name the user gave that is missing from the objects is `wiki-not-joined` or `variable-not-joined`. `wiki-absent` does not cover that miss. A confirmed edge on those objects is `confirmation-refused`. The record stays unconfirmed.
+
+`sandbox` stays `sandbox-off` unless `--mode on` is explicit. `sandbox-held` requires that mode and a throwaway directory outside the target, opened as a directory capability. `--mode on` with the throwaway path inside the target is `sandbox-refused`. A mode value such as `ON`, `true`, or `sandbox` looks on and is still not the explicit mode. When that value names a throwaway path inside the target, the result is `sandbox-refused`. `sandbox-held` would accept the flag and still be the wrong result. The trial does not execute the target, inject into it, or call a provider. A problem-side capture stays `structure-not-restored`.
 
 ## Where the detail lives
 

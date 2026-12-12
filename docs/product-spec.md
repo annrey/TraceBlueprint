@@ -16,5 +16,6 @@ Agents use this repository to read the 3D map as evidence of where a problem sit
 - A proposal, an approval, a recorded action, an observed artifact change, and a verified result are different things. Never promote one to another merely because they are adjacent in a session.
 - Do not ingest hidden reasoning. Future integrations use only user-selected visible messages, action records, and artifact differences.
 - The demo HTML is application-owned. Do not execute arbitrary imported HTML. Use screenshot hotspots for external artifacts until a separately reviewed isolation design is available.
+- The confinement trial is off unless `sandbox --mode on` names a throwaway directory outside the target. It does not execute imported HTML, and it is not a container runtime.
 - Public demos must ship synthetic or explicitly approved data only. A private project bundle belongs outside static build assets.
 - Keep JSON as the interchange format. Consider SQLite only if multiple projects or concurrent writes warrant it.
