@@ -206,10 +206,20 @@ export function correctReading(record) {
   return null;
 }
 
+function readingSources(doc, snapshot) {
+  const sources = [];
+  if (doc && typeof doc === 'object') sources.push(doc);
+  // A snapshot-shaped record is spread onto the snapshot, so the same
+  // reading arrays would be counted twice.
+  const sameRecord = snapshot === doc
+    || (snapshot && doc && snapshot.readings === doc.readings && snapshot.reading === doc.reading);
+  if (snapshot && typeof snapshot === 'object' && !sameRecord) sources.push(snapshot);
+  return sources;
+}
+
 export function collectReadings(doc, snapshot) {
   const records = [];
-  for (const source of [doc, snapshot]) {
-    if (!source || typeof source !== 'object') continue;
+  for (const source of readingSources(doc, snapshot)) {
     if (Array.isArray(source.readings)) records.push(...source.readings);
     if (source.reading && typeof source.reading === 'object' && !Array.isArray(source.reading)) {
       records.push(source.reading);
@@ -369,10 +379,27 @@ function channelReading(item) {
 // side effect: none. A tidy features tree with relative imports and no
 // named boundary is ball-of-mud. No relative imports is no-dependency-facts.
 // Confirmation is not written.
+function moduleEndpoint(snapshot, id) {
+  if (typeof id === 'string' && id.startsWith('module:')) return true;
+  const node = (snapshot?.nodes ?? []).find((item) => item?.id === id);
+  return node?.kind === 'module';
+}
+
+// An inferred dependsOn between two modules is an import fact. A declared
+// edge, a confirmation, or a target-to-target dependsOn is a different result.
+function inferredImport(snapshot, edge) {
+  return edge?.inferred === true
+    && !edge.confirmation
+    && edgeShape(edge) === 'depends-on-unconfirmed'
+    && typeof edge.from === 'string'
+    && typeof edge.to === 'string'
+    && moduleEndpoint(snapshot, edge.from)
+    && moduleEndpoint(snapshot, edge.to);
+}
+
 export function boardChannels(doc, snapshot, snapshotId) {
   const imports = (snapshot?.edges ?? [])
-    .filter((edge) => edgeShape(edge) === 'depends-on-unconfirmed'
-      && typeof edge?.from === 'string' && typeof edge?.to === 'string')
+    .filter((edge) => inferredImport(snapshot, edge))
     .map((edge) => ({
       from: edge.from,
       to: edge.to,

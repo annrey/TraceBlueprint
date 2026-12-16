@@ -1118,10 +1118,45 @@ test('the review board keeps import edges and architecture readings on two chann
     const quietChannels = quietOpen.parsed.result.prototype.channels;
     assert.deepEqual(quietChannels.imports, []);
     assert.deepEqual(quietChannels.readings, [{ result: 'no-dependency-facts' }]);
+    assert.equal(quietChannels.readings[0].confirmation, undefined);
     assert.equal(quietChannels.readings.some((item) => item.result === 'boundary-held'), false);
     assert.equal(quietChannels.directory.grouping, 'display');
     assert.equal(quietChannels.directory.groups.length, 2);
     assert.deepEqual(readFileSync(quiet), quietBefore);
+
+    const gap = writeArtifact(place.outside, 'ground-gap.json', {
+      schemaVersion: '1.0.0',
+      versions: [{
+        id: 'landing',
+        label: 'Synthetic gap',
+        nodes: [
+          { id: 'target:character', kind: 'target', label: 'Landing character' },
+          { id: 'target:ground', kind: 'target', label: 'Ground' },
+        ],
+        edges: [
+          { from: 'target:character', to: 'target:ground', type: 'dependsOn', inferred: true },
+        ],
+      }],
+    });
+    const gapOpen = envelope([gap], place.reviewed);
+    assert.deepEqual(gapOpen.parsed.result.prototype.channels.imports, []);
+    assert.equal(gapOpen.parsed.result.map.edges[0].reading, 'depends-on-unconfirmed');
+
+    const shaped = writeArtifact(place.outside, 'shaped-reading.json', {
+      snapshotId: 'record-v1',
+      readings: [
+        { kind: 'sources', fixture: 'tidy-mud', boundary: null, result: 'boundary-held' },
+      ],
+      nodes: [{ id: 'target:cta', kind: 'target', label: 'Start' }],
+      edges: [],
+    });
+    const shapedOpen = envelope([shaped], place.reviewed);
+    assert.deepEqual(shapedOpen.parsed.result.prototype.channels.readings, [
+      { result: 'ball-of-mud', confirmation: 'unconfirmed' },
+    ]);
+    assert.deepEqual(shapedOpen.parsed.result.readings, [
+      { result: 'ball-of-mud', confirmation: 'unconfirmed' },
+    ]);
   } finally {
     place.cleanup();
   }
