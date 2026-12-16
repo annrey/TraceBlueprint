@@ -178,6 +178,17 @@ test('one path opens the prototype and the map for an outside artifact', () => {
     assert.equal(draft.selected, true);
     assert.equal(ready.plane, 'surface');
     assert.equal(ready.x, 2.58);
+    assert.equal(draft.results.includes('visual-locator'), true);
+    assert.equal(draft.results.includes('edge-unconfirmed'), true);
+    assert.equal(draft.locator, undefined);
+    assert.equal(draft.path, undefined);
+    assert.equal(draft.module, undefined);
+    assert.equal(draft.import, undefined);
+    assert.notEqual(draft.x, 606);
+    assert.equal(note.results.includes('no-visual-locator'), true);
+    assert.equal(note.results.includes('No check recorded'), true);
+    assert.equal(result.prototype.channels.snapshotId, result.map.snapshotId);
+    assert.equal(result.prototype.channels.directory.grouping, 'display');
     assert.equal(note.plane, 'provenance');
     assert.equal(note.z, -4.4);
     assert.equal(stdout.includes('boundary-held'), false);
@@ -686,6 +697,13 @@ test('convention names correct a claimed reading without rewriting the artifact'
     assert.equal(captureOpen.parsed.result.structure, 'structure-not-restored');
     assert.equal(captureOpen.parsed.result.join, 'joined-unconfirmed');
     assert.equal(captureOpen.stdout.includes('SENTINEL_PNG_BYTES'), false);
+    const gap = captureOpen.parsed.result.map.nodes.find((node) => node.id === 'target:gap');
+    assert.equal(gap.results.includes('structure-not-restored'), true);
+    assert.equal(gap.results.includes('no-visual-locator'), true);
+    assert.equal(gap.module, undefined);
+    assert.equal(gap.path, undefined);
+    assert.equal(gap.import, undefined);
+    assert.equal(captureOpen.parsed.result.map.nodes.every((node) => node.module === undefined && node.path === undefined && node.import === undefined), true);
 
     const demoNodes = [
       'target:hero', 'target:cta', 'target:flow-review', 'component:assembly-panel',
@@ -831,6 +849,27 @@ test('named review files, a wiki page, and a variable join one outside artifact'
     assert.equal(review.plane, 'provenance');
     assert.equal(variable.plane, 'logic');
     assert.equal(variable.z, 0);
+    assert.equal(wiki.label, 'Orders');
+    assert.deepEqual(wiki.results, [
+      'wiki-page',
+      'not-a-run',
+      'edge-unconfirmed',
+      'no-visual-locator',
+      'structure-not-restored',
+      'No check recorded',
+    ]);
+    assert.equal(wiki.module, undefined);
+    assert.equal(wiki.path, undefined);
+    assert.equal(wiki.import, undefined);
+    assert.equal(variable.results.includes('variable'), true);
+    assert.equal(variable.results.includes('not-a-run'), true);
+    assert.equal(variable.results.includes('wiki-page'), false);
+    assert.equal(review.results.includes('review-file'), true);
+    assert.equal(review.results.includes('reviews-joined'), true);
+    assert.equal(result.prototype.channels.snapshotId, result.snapshotId);
+    assert.equal(result.prototype.channels.directory.grouping, 'display');
+    assert.deepEqual(result.prototype.channels.imports, []);
+    assert.equal(result.prototype.channels.readings.some((item) => item.result === 'boundary-held'), false);
     assert.equal(reading(result, 'evidence:orders'), 'No check recorded');
     assert.equal(reading(result, 'evidence:queue-note'), 'No check recorded');
     assert.notEqual(reading(result, 'evidence:orders'), 'Not run');
@@ -878,6 +917,9 @@ test('an unnamed wiki or variable stays absent, and a scanned-in object does not
     assert.equal(oneOpen.parsed.result.reviewFile, 'review-file');
     assert.equal(oneOpen.parsed.result.reviewsJoined, undefined);
     assert.deepEqual(oneOpen.parsed.result.reviewFiles, ['evidence:queue-note']);
+    const oneReview = oneOpen.parsed.result.map.nodes.find((node) => node.id === 'evidence:queue-note');
+    assert.equal(oneReview.results.includes('review-file'), true);
+    assert.equal(oneReview.results.includes('reviews-joined'), false);
     assert.equal(oneOpen.parsed.result.unnamedWiki, 'wiki-absent');
     assert.equal(oneOpen.stdout.includes('unnamed-wiki-drafts'), false);
     assert.deepEqual(readFileSync(onePath), oneBefore);
@@ -1002,6 +1044,84 @@ test('an unnamed wiki or variable stays absent, and a scanned-in object does not
     const duplicateOpen = failure([duplicatePath], place.reviewed, 'invalid_input');
     assert.equal(duplicateOpen.status, 1);
     assert.equal(duplicateOpen.parsed.result, undefined);
+  } finally {
+    place.cleanup();
+  }
+});
+
+test('the review board keeps import edges and architecture readings on two channels', () => {
+  const place = workspace();
+  try {
+    const mudNodes = [
+      { id: 'module:features/orders/order.ts', kind: 'service', label: 'Order', path: 'features/orders/order.ts' },
+      { id: 'module:features/catalog/item.ts', kind: 'service', label: 'Item', path: 'features/catalog/item.ts' },
+      { id: 'module:features/billing/bill.ts', kind: 'service', label: 'Bill', path: 'features/billing/bill.ts' },
+    ];
+    const mud = writeArtifact(place.outside, 'features-mud.json', {
+      schemaVersion: '1.0.0',
+      readings: [
+        { kind: 'sources', fixture: 'tidy-mud', boundary: null, result: 'boundary-held' },
+      ],
+      versions: [{
+        id: 'v1',
+        label: 'Synthetic features',
+        nodes: mudNodes,
+        edges: [
+          { from: 'module:features/orders/order.ts', to: 'module:features/catalog/item.ts', type: 'dependsOn', inferred: true },
+          { from: 'module:features/catalog/item.ts', to: 'module:features/billing/bill.ts', type: 'dependsOn' },
+        ],
+      }],
+    });
+    const mudBefore = readFileSync(mud);
+    const opened = envelope([mud], place.reviewed);
+    const channels = opened.parsed.result.prototype.channels;
+    assert.equal(channels.snapshotId, opened.parsed.result.snapshotId);
+    assert.equal(channels.snapshotId, opened.parsed.result.map.snapshotId);
+    assert.deepEqual(channels.readings, [{ result: 'ball-of-mud', confirmation: 'unconfirmed' }]);
+    assert.equal(channels.readings.some((item) => item.result === 'boundary-held'), false);
+    assert.deepEqual(channels.imports, [{
+      from: 'module:features/orders/order.ts',
+      to: 'module:features/catalog/item.ts',
+      type: 'dependsOn',
+      inferred: true,
+      confirmation: 'unconfirmed',
+      reading: 'depends-on-unconfirmed',
+    }]);
+    assert.equal(channels.directory.grouping, 'display');
+    assert.deepEqual(channels.directory.groups.map((group) => group.directory), [
+      'features/billing',
+      'features/catalog',
+      'features/orders',
+    ]);
+    assert.equal(opened.parsed.result.schemaReading, 'schema-valid');
+    assert.notEqual(opened.parsed.result.schemaReading, 'boundary-held');
+    assert.equal(opened.parsed.result.map.nodes.every((node) => node.module === undefined && node.import === undefined), true);
+    assert.deepEqual(readFileSync(mud), mudBefore);
+
+    const quiet = writeArtifact(place.outside, 'no-imports.json', {
+      schemaVersion: '1.0.0',
+      readings: [
+        { kind: 'sources', fixture: 'no-imports', boundary: 'layered-src', result: 'boundary-held' },
+      ],
+      versions: [{
+        id: 'v1',
+        label: 'Synthetic quiet',
+        nodes: [
+          { id: 'module:features/orders/order.ts', kind: 'service', label: 'Order', path: 'features/orders/order.ts' },
+          { id: 'module:features/catalog/item.ts', kind: 'service', label: 'Item', path: 'features/catalog/item.ts' },
+        ],
+        edges: [],
+      }],
+    });
+    const quietBefore = readFileSync(quiet);
+    const quietOpen = envelope([quiet], place.reviewed);
+    const quietChannels = quietOpen.parsed.result.prototype.channels;
+    assert.deepEqual(quietChannels.imports, []);
+    assert.deepEqual(quietChannels.readings, [{ result: 'no-dependency-facts' }]);
+    assert.equal(quietChannels.readings.some((item) => item.result === 'boundary-held'), false);
+    assert.equal(quietChannels.directory.grouping, 'display');
+    assert.equal(quietChannels.directory.groups.length, 2);
+    assert.deepEqual(readFileSync(quiet), quietBefore);
   } finally {
     place.cleanup();
   }

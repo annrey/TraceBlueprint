@@ -315,12 +315,102 @@ function assemblyBoard() {
   };
 }
 
-export function prototypeView(snapshotId, objectId, selectedId, focusedId) {
+const ARCHITECTURE_RESULTS = new Set([
+  'boundary-held',
+  'boundary-missing',
+  'dependency-cycle',
+  'god-object',
+  'ball-of-mud',
+  'no-dependency-facts',
+  'line-count-not-god-object',
+]);
+const RECORD_ROLES = new Set(['wiki-page', 'variable', 'review-file']);
+
+function directoryOf(node) {
+  const fromPath = typeof node.path === 'string' ? node.path : '';
+  const fromId = typeof node.id === 'string' && node.id.startsWith('module:')
+    ? node.id.slice('module:'.length)
+    : '';
+  const raw = fromPath.includes('/') ? fromPath : fromId;
+  const parts = raw.split('/').filter((part) => part !== '');
+  if (parts.length < 2) return null;
+  return parts.slice(0, -1).join('/');
+}
+
+// Outcome: each map node lists result names the opened record already has.
+// Allowed side effect: none. The node gains no module, path, or import.
+// A hotspot stays a locator name. Orders stays wiki-page, not-a-run stays
+// the run name, and a capture stays structure-not-restored.
+export function nodeResultNames(node, snapshot, report, structure) {
+  const names = [];
+  const role = node.object;
+  if (RECORD_ROLES.has(role)) names.push(role);
+  if (role === 'review-file' && report?.reviewsJoined === 'reviews-joined') names.push('reviews-joined');
+  if (role === 'wiki-page' || role === 'variable') names.push('not-a-run');
+  const unconfirmed = (snapshot?.edges ?? []).some((edge) =>
+    (edge?.from === node.id || edge?.to === node.id) && edgeShape(edge) === 'edge-unconfirmed');
+  if (unconfirmed) names.push('edge-unconfirmed');
+  names.push(visualEvidence(snapshot, node.id).result);
+  if (structure === 'structure-not-restored' || RECORD_ROLES.has(role)) names.push('structure-not-restored');
+  const check = checkReading(node);
+  if (check) names.push(check);
+  return names;
+}
+
+function channelReading(item) {
+  const reading = { result: item.result };
+  if (item.reading) reading.reading = item.reading;
+  if (item.confirmation) reading.confirmation = item.confirmation;
+  return reading;
+}
+
+// Outcome: inferred import edges and unconfirmed architecture readings are
+// two channels of one snapshot. Directory grouping is display. Allowed
+// side effect: none. A tidy features tree with relative imports and no
+// named boundary is ball-of-mud. No relative imports is no-dependency-facts.
+// Confirmation is not written.
+export function boardChannels(doc, snapshot, snapshotId) {
+  const imports = (snapshot?.edges ?? [])
+    .filter((edge) => edgeShape(edge) === 'depends-on-unconfirmed'
+      && typeof edge?.from === 'string' && typeof edge?.to === 'string')
+    .map((edge) => ({
+      from: edge.from,
+      to: edge.to,
+      type: 'dependsOn',
+      inferred: true,
+      confirmation: 'unconfirmed',
+      reading: 'depends-on-unconfirmed',
+    }));
+  const readings = collectReadings(doc, snapshot)
+    .filter((item) => ARCHITECTURE_RESULTS.has(item.result))
+    .map(channelReading);
+  const grouped = new Map();
+  for (const node of snapshot?.nodes ?? []) {
+    if (!node || typeof node.id !== 'string') continue;
+    const directory = directoryOf(node);
+    if (!directory) continue;
+    const ids = grouped.get(directory) ?? [];
+    ids.push(node.id);
+    grouped.set(directory, ids);
+  }
+  const groups = [...grouped.entries()]
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .map(([directory, nodeIds]) => ({ directory, nodeIds }));
+  return {
+    snapshotId,
+    imports,
+    readings,
+    directory: { grouping: 'display', groups },
+  };
+}
+
+export function prototypeView(doc, snapshot, snapshotId, objectId, selectedId, focusedId) {
   return {
     surface: 'prototype',
     snapshotId,
     objectId,
     ...assemblyBoard(),
+    channels: boardChannels(doc, snapshot, snapshotId),
     hostPermission: SANDBOX_BOUNDARY.hostPermission,
     drive: SANDBOX_BOUNDARY.drive,
     selectedObjectId: selectedId,
@@ -328,7 +418,10 @@ export function prototypeView(snapshotId, objectId, selectedId, focusedId) {
   };
 }
 
-export function mapView(snapshot, snapshotId, objectId, selectedId, focusedId) {
+export function mapView(doc, snapshot, snapshotId, objectId, selectedId, focusedId) {
+  const checked = recordObjectCheck(doc, snapshot);
+  const report = checked?.report ?? null;
+  const structure = structureReading(doc, snapshot).structure;
   const counts = { surface: 0, logic: 0, provenance: 0 };
   const nodes = (snapshot.nodes ?? [])
     .filter((node) => node && typeof node.id === 'string')
@@ -344,6 +437,7 @@ export function mapView(snapshot, snapshotId, objectId, selectedId, focusedId) {
         y: 0,
         z: place.z,
         selected: node.id === selectedId,
+        results: nodeResultNames(node, snapshot, report, structure),
       };
     });
   const edges = (snapshot.edges ?? [])
@@ -372,10 +466,10 @@ export function mapView(snapshot, snapshotId, objectId, selectedId, focusedId) {
   };
 }
 
-function surfaces(snapshot, snapshotId, objectId, selectedId, focusedId) {
+function surfaces(doc, snapshot, snapshotId, objectId, selectedId, focusedId) {
   return {
-    prototype: prototypeView(snapshotId, objectId, selectedId, focusedId),
-    map: mapView(snapshot, snapshotId, objectId, selectedId, focusedId),
+    prototype: prototypeView(doc, snapshot, snapshotId, objectId, selectedId, focusedId),
+    map: mapView(doc, snapshot, snapshotId, objectId, selectedId, focusedId),
   };
 }
 
@@ -564,7 +658,7 @@ export function openedResult(doc, snapshot, snapshotId, objectId) {
     snapshotId,
     objectId,
     ...conventionReport(doc, snapshot, objectId),
-    ...surfaces(snapshot, snapshotId, objectId, objectId, objectId),
+    ...surfaces(doc, snapshot, snapshotId, objectId, objectId, objectId),
   };
 }
 
@@ -576,7 +670,7 @@ export function driveResult(action, doc, snapshot, snapshotId, objectId, note) {
     opened: 'in-sandbox',
     confirmsEdge: false,
     codeLink: 'not-a-code-link',
-    ...surfaces(snapshot, snapshotId, objectId, objectId, objectId),
+    ...surfaces(doc, snapshot, snapshotId, objectId, objectId, objectId),
   };
   switch (action) {
     case 'select':
