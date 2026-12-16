@@ -85,6 +85,8 @@ A problem-side capture is `structure-not-restored`, with no modules and no edges
 
 `wiki-absent` means an unnamed wiki page is not in the record. `variable-absent` means an unnamed variable is not in the record. The sentinels `unnamed-wiki-drafts` and `unnamed-variable-accent` are those unnamed names. They are not objects in the fixture. Edges are inferred `documentedBy` or `readsFrom` with no confirmation. The shape is `edge-unconfirmed`. `confirmation` stays `unconfirmed`. `reviews-joined` is not `joined-unconfirmed`.
 
+The 3D map node for `evidence:orders` keeps the label `Orders` and lists `wiki-page` among its result names. `not-a-run` stays on `wikiRun`. `structure-not-restored` stays the structure. The node does not gain a module, a path, or an import. A hotspot stays `visual-locator`. The review board on that same snapshot has two channels: inferred `dependsOn` edges, and the unconfirmed architecture reading. Directory groups are `display`. A tidy `features/` tree with those imports and no named boundary is `ball-of-mud`. No relative imports is `no-dependency-facts`.
+
 ## Negative cases
 
 - Two **Review** controls become one object or a selection nobody recorded: `reviews-collapsed`.

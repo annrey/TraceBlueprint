@@ -8,7 +8,9 @@ This is the only agent. [AGENTS.md](../AGENTS.md) points here.
 
 **Work:** Follow [stepwise verification](../docs/stepwise-review.md) and the [mapping boundary](../docs/mapping-contract.md). Write the artifact first, outside the review target. Then call the small runner once on that artifact. The runner opens the synthetic prototype and the 3D map in the sandbox. View and drive only that prototype and that map, on the same snapshot and the same object id. This agent does not implement the runner.
 
-Driving the prototype shows the synthetic board. That drive is not a run of the reviewed project, and it is not a replay of the original run. A mark stays a note. It does not become a confirmed code link. Named review files join that record as `reviews-joined`. A named wiki page is `wiki-page`. A named variable is `variable`. `not-a-run` keeps the page and the variable as objects.
+Driving the prototype shows the synthetic board. That drive is not a run of the reviewed project, and it is not a replay of the original run. A mark stays a note. It does not become a confirmed code link. Two or more named review files join that record as `reviews-joined`. One named review file is `review-file`. A named wiki page is `wiki-page`. A named variable is `variable`. `not-a-run` stays on `wikiRun` and `variableRun`.
+
+`--action scan-wiki` can return exit 0, `status` `success`, and `wiki` `wiki-absent`. That result is `wiki-scan-refused`, `opened` `not-opened`, `scanned` `not-scanned`. The map did not open. `scan-variables` is `variable-scan-refused`.
 
 Write three results separately:
 

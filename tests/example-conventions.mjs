@@ -152,4 +152,17 @@ test("named review files, a wiki page, and a variable are objects in one fixture
   assert.equal(skill.includes("runner-not-present"), false);
   assert.equal(session.includes("runner-not-present"), false);
   assert.equal(doc.includes("node bin/traceblueprint.mjs <artifact>"), true);
+  assert.equal(skill.includes("wiki-scan-refused"), true);
+  assert.equal(skill.includes("not-opened"), true);
+  assert.equal(skill.includes("not-scanned"), true);
+  assert.equal(skill.includes("The map did not open"), true);
+  assert.equal(session.includes("wikiRun"), true);
+  assert.equal(session.includes("review-file"), true);
+  assert.equal(session.includes("wiki-scan-refused"), true);
+  assert.equal(agent.includes("review-file"), true);
+  assert.equal(agent.includes("wikiRun"), true);
+  assert.equal(agent.includes("wiki-scan-refused"), true);
+  assert.equal(agent.includes("The map did not open"), true);
+  const contract = readFileSync(join(root, "docs/mapping-contract.md"), "utf8");
+  assert.equal(contract.includes("review-not-joined"), true);
 });
